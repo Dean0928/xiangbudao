@@ -7,7 +7,7 @@ WORKDIR /app
 RUN npm install -g pnpm@11.28.5 --no-fund --no-audit
 
 # 先只拷贝依赖清单，最大化利用 Docker 构建缓存
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
