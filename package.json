@@ -5,7 +5,7 @@
   "description": "想不到！——大众社交型中文知识竞猜网页游戏（首页 / 答题 / 单题反馈 / 结算 / 分享卡片）",
   "type": "module",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.18.0"
   },
   "packageManager": "pnpm@11.28.5",
   "scripts": {

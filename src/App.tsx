@@ -5,6 +5,7 @@ import { HomePage } from './pages/HomePage';
 import { PlayPage } from './pages/PlayPage';
 import { ResultPage } from './pages/ResultPage';
 import { SharePage } from './pages/SharePage';
+import { OwnerPage } from './pages/OwnerPage';
 import { GameProvider } from './state/GameContext';
 
 function ScrollToTop() {
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/feedback" element={<FeedbackPage />} />
         <Route path="/result" element={<ResultPage />} />
         <Route path="/share" element={<SharePage />} />
+        <Route path="/owner" element={<OwnerPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </GameProvider>

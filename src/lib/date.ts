@@ -50,3 +50,7 @@ export function formatClock(totalSeconds: number): string {
   const seconds = safe % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
+
+export function dateForDayKey(dayKey: string): ShanghaiDate {
+  return getShanghaiDate(new Date(`${dayKey}T00:00:00+08:00`));
+}

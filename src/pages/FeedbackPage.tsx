@@ -69,7 +69,7 @@ export function FeedbackPage() {
       : '这个答案，判卷老师没接住。';
 
   const subcopy = valid
-    ? `只有 ${formatPct(evaluation.pct ?? 0)} 的玩家会想到它。${tier.subquip}`
+    ? `预估有 ${formatPct(evaluation.pct ?? 0)} 的人会想到它。${tier.subquip}`
     : evaluation.timedOut
       ? '28 秒走完，想法还没落地。下一题别客气。'
       : (evaluation.note ?? tier.subquip);
@@ -236,7 +236,7 @@ export function FeedbackPage() {
                     })}
                   </ul>
                   <p className="examples-card__note">
-                    * 当前为预设稀有度估算（演示数据），接入真实答题统计后会自动校准。
+                    * 本题按预设稀有度计分，交卷后可与当日玩家得分比较。
                   </p>
                 </div>
               </>

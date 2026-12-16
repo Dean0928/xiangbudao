@@ -21,7 +21,7 @@ import { Brand } from '../components/Brand';
 import { Mascot } from '../components/Mascot';
 import { TopBar } from '../components/TopBar';
 import { DAILY_QUESTIONS, SCORE_VERSION } from '../data/questions';
-import { getShanghaiDate } from '../lib/date';
+import { dateForDayKey } from '../lib/date';
 import {
   formatDuration,
   formatPct,
@@ -82,7 +82,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 export function SharePage() {
   const navigate = useNavigate();
   const { phase, state, summary } = useGame();
-  const today = getShanghaiDate();
+  const today = dateForDayKey(state.dayKey);
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [scale, setScale] = useState(1);

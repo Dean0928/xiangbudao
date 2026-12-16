@@ -22,10 +22,14 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# 生产镜像只需要构建产物与零依赖静态服务器
+# 生产服务器与浏览器共用题库和计分规则，无需安装运行时 npm 依赖。
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/server.mjs ./server.mjs
+COPY --from=build /app/server ./server
+COPY --from=build /app/src/data ./src/data
+COPY --from=build /app/src/lib/date.ts /app/src/lib/scoring.ts ./src/lib/
 COPY --from=build /app/dist ./dist
+RUN mkdir -p /app/.data && chown node:node /app/.data
 
 EXPOSE 3000
 

@@ -1,0 +1,308 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { ANSWER_LIMIT, BANK_VERSION, DAILY_QUESTIONS } from '../src/data/questions.ts';
+import { getShanghaiDate } from '../src/lib/date.ts';
+import { evaluateAnswer } from '../src/lib/scoring.ts';
+
+const ID = /^[a-f0-9]{32}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_BODY = 8192;
+const RETRY_DAYS = 7;
+const COLUMNS = ['date', 'question', 'answer', 'accepted_as', 'score', 'timed_out', 'received_at', 'bank_version'];
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function dayIsValid(value) {
+  if (typeof value !== 'string' || !DAY.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+
+function answerPostIsValid(value) {
+  if (!value || typeof value !== 'object') return false;
+  const { dayKey, version, playerId, roundId, answers } = value;
+  if (version !== BANK_VERSION || !dayIsValid(dayKey)) return false;
+  const today = getShanghaiDate().dayKey;
+  const earliest = getShanghaiDate(new Date(Date.now() - RETRY_DAYS * 86_400_000)).dayKey;
+  if (dayKey > today || dayKey < earliest) return false;
+  if (typeof playerId !== 'string' || !ID.test(playerId) || typeof roundId !== 'string' || !ID.test(roundId)) {
+    return false;
+  }
+  return Array.isArray(answers) && answers.length >= 1 && answers.length <= DAILY_QUESTIONS.length
+    && answers.every((entry, index) => entry
+      && entry.questionId === DAILY_QUESTIONS[index].id
+      && typeof entry.answer === 'string'
+      && entry.answer.length <= ANSWER_LIMIT
+      && typeof entry.timedOut === 'boolean'
+      && (entry.timedOut ? !entry.answer : Boolean(entry.answer.trim())));
+}
+
+async function readJson(req) {
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw new RequestError(415, 'expected_json');
+  }
+  if (Number(req.headers['content-length']) > MAX_BODY) throw new RequestError(413, 'request_too_large');
+  const chunks = [];
+  let length = 0;
+  // Returning early keeps the connection alive long enough to send the 413 response.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > MAX_BODY) {
+      req.resume();
+      throw new RequestError(413, 'request_too_large');
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new RequestError(400, 'invalid_json');
+  }
+}
+
+function json(res, status, value, headers = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...headers,
+  });
+  res.end(JSON.stringify(value));
+}
+
+function csvField(value) {
+  const text = String(value ?? '');
+  const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/u.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+function isAuthorized(req, secret) {
+  const authorization = req.headers.authorization;
+  if (!secret || !authorization?.startsWith('Bearer ')) return false;
+  const hash = (value) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(hash(authorization.slice(7)), hash(secret));
+}
+
+function openStore(path) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+
+    CREATE TABLE IF NOT EXISTS rounds (
+      id TEXT PRIMARY KEY,
+      day_key TEXT NOT NULL,
+      bank_version TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      total INTEGER,
+      is_baseline INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS cohort_player
+      ON rounds (day_key, bank_version, player_id) WHERE is_baseline = 1;
+    CREATE INDEX IF NOT EXISTS rounds_day ON rounds (day_key);
+
+    CREATE TABLE IF NOT EXISTS answers (
+      round_id TEXT NOT NULL REFERENCES rounds (id),
+      question_id TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      accepted_as TEXT,
+      score INTEGER NOT NULL,
+      timed_out INTEGER NOT NULL,
+      received_at TEXT NOT NULL,
+      delivered INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (round_id, question_id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS answers_delivery ON answers (delivered, received_at);
+  `);
+
+  const selectRound = db.prepare('SELECT * FROM rounds WHERE id = ?');
+  const insertRound = db.prepare('INSERT INTO rounds (id, day_key, bank_version, player_id) VALUES (?, ?, ?, ?)');
+  const insertAnswer = db.prepare(`
+    INSERT INTO answers (round_id, question_id, answer, accepted_as, score, timed_out, received_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (round_id, question_id) DO NOTHING
+  `);
+  const sumRound = db.prepare('SELECT COUNT(*) AS count, SUM(score) AS total FROM answers WHERE round_id = ?');
+  const priorRound = db.prepare(`
+    SELECT 1 FROM rounds WHERE day_key = ? AND bank_version = ? AND player_id = ? AND is_baseline = 1
+  `);
+  const completeRound = db.prepare('UPDATE rounds SET total = ?, is_baseline = ? WHERE id = ?');
+
+  function saveRound({ roundId, dayKey, version, playerId, answers }) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const round = selectRound.get(roundId);
+      if (round && (round.day_key !== dayKey || round.bank_version !== version || round.player_id !== playerId)) {
+        throw new RequestError(409, 'round_conflict');
+      }
+      if (!round) insertRound.run(roundId, dayKey, version, playerId);
+      const now = new Date().toISOString();
+      for (const [index, entry] of answers.entries()) {
+        const answer = entry.answer.trim();
+        const evaluation = evaluateAnswer(DAILY_QUESTIONS[index], answer, { timedOut: entry.timedOut });
+        insertAnswer.run(roundId, entry.questionId, answer, evaluation.matchedLabel ?? null, evaluation.score,
+          Number(entry.timedOut), now);
+      }
+      const { count, total } = sumRound.get(roundId);
+      if (round?.total == null && count === DAILY_QUESTIONS.length) {
+        const first = !priorRound.get(dayKey, version, playerId);
+        completeRound.run(total, Number(first), roundId);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  const totalHistogram = db.prepare(`
+    SELECT total AS score, COUNT(*) AS count FROM rounds
+    WHERE day_key = ? AND bank_version = ? AND player_id != ? AND is_baseline = 1
+    GROUP BY total ORDER BY total
+  `);
+  const questionHistograms = db.prepare(`
+    SELECT a.question_id, a.score, COUNT(*) AS count FROM rounds r JOIN answers a ON a.round_id = r.id
+    WHERE r.day_key = ? AND r.bank_version = ? AND r.player_id != ? AND r.is_baseline = 1
+    GROUP BY a.question_id, a.score ORDER BY a.score
+  `);
+  const answerRows = db.prepare(`
+    SELECT r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
+           a.timed_out, a.received_at, r.bank_version
+    FROM rounds r JOIN answers a ON a.round_id = r.id WHERE r.day_key = ? ORDER BY a.received_at
+  `);
+  const deliveryRows = db.prepare(`
+    SELECT a.round_id, r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
+           a.timed_out, a.received_at, r.bank_version
+    FROM answers a JOIN rounds r ON r.id = a.round_id
+    WHERE a.delivered = 0 ORDER BY a.received_at LIMIT 100
+  `);
+  const markDelivered = db.prepare('UPDATE answers SET delivered = 1 WHERE round_id = ? AND question_id = ?');
+
+  function getPopulation(dayKey, playerId) {
+    const total = totalHistogram.all(dayKey, BANK_VERSION, playerId);
+    const byQuestion = {};
+    for (const { question_id, score, count } of questionHistograms.all(dayKey, BANK_VERSION, playerId)) {
+      (byQuestion[question_id] ??= []).push({ score, count });
+    }
+    return { sampleSize: total.reduce((sum, { count }) => sum + count, 0), total, byQuestion };
+  }
+
+  return { db, saveRound, getPopulation, answerRows, deliveryRows, markDelivered };
+}
+
+function createDelivery(store, url, token) {
+  const endpoint = url && new URL(url);
+  if (endpoint && (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password)) {
+    throw new Error('ANSWER_WEBHOOK_URL must be an HTTPS URL without credentials');
+  }
+  let delivering = false;
+  let nextDeliveryAt = 0;
+  let backoff = 15_000;
+
+  async function deliver() {
+    if (!endpoint || delivering || Date.now() < nextDeliveryAt) return;
+    delivering = true;
+    try {
+      const rows = store.deliveryRows.all();
+      if (!rows.length) return;
+      const header = { 'Content-Type': 'application/json' };
+      if (token) header.Authorization = `Bearer ${token}`;
+      const answers = rows.map(({ round_id, ...answer }) => ({
+        id: createHash('sha256').update(`${round_id}:${answer.question}`).digest('hex'),
+        ...answer,
+      }));
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: header,
+        body: JSON.stringify({ answers }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(6000),
+      });
+      if (response.body) await response.body.cancel();
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      for (const { round_id, question } of rows) store.markDelivered.run(round_id, question);
+      backoff = 15_000;
+    } catch {
+      nextDeliveryAt = Date.now() + backoff;
+      backoff = Math.min(backoff * 2, 15 * 60_000);
+      console.warn('[xiangbudao] answer webhook delivery failed; queued for retry');
+    } finally {
+      delivering = false;
+    }
+  }
+
+  const timer = endpoint ? setInterval(() => void deliver(), 15_000).unref() : null;
+  return { deliver, stop: () => clearInterval(timer) };
+}
+
+export function createAnswerApi(env = process.env) {
+  const localDirectory = env.RAILWAY_ENVIRONMENT_ID ? null : '.data';
+  const directory = env.RAILWAY_VOLUME_MOUNT_PATH || localDirectory;
+  const dbPath = env.XIANGBUDAO_DB_PATH || (directory && join(directory, 'answers.sqlite'));
+  const store = dbPath ? openStore(dbPath) : null;
+  const delivery = store ? createDelivery(store, env.ANSWER_WEBHOOK_URL, env.ANSWER_WEBHOOK_TOKEN) : null;
+
+  async function handle(req, res, url) {
+    try {
+      const expectedMethod = {
+        '/api/round': 'POST',
+        '/api/population': 'GET',
+        '/api/owner/answers.csv': 'GET',
+      }[url.pathname];
+      if (!expectedMethod) return json(res, 404, { error: 'not_found' });
+      if (req.method !== expectedMethod) {
+        return json(res, 405, { error: 'method_not_allowed' }, { Allow: expectedMethod });
+      }
+      if (url.pathname === '/api/owner/answers.csv' && !isAuthorized(req, env.ADMIN_ANSWERS_TOKEN)) {
+        return json(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+      }
+      if (!store) return json(res, 503, { error: 'answer_store_unavailable' });
+
+      if (url.pathname === '/api/round') {
+        const payload = await readJson(req);
+        if (!answerPostIsValid(payload)) return json(res, 400, { error: 'invalid_round' });
+        store.saveRound(payload);
+        json(res, 200, { ok: true });
+        void delivery?.deliver();
+        return;
+      }
+
+      const dayKey = url.searchParams.get('date') ?? getShanghaiDate().dayKey;
+      if (!dayIsValid(dayKey)) return json(res, 400, { error: 'invalid_date' });
+      if (url.pathname === '/api/population') {
+        const playerId = req.headers['x-player-id'] ?? '';
+        if (typeof playerId !== 'string' || (playerId && !ID.test(playerId))) {
+          return json(res, 400, { error: 'invalid_player' });
+        }
+        return json(res, 200, store.getPopulation(dayKey, playerId));
+      }
+
+      const rows = store.answerRows.all(dayKey);
+      const csv = [COLUMNS.join(','), ...rows.map((row) => COLUMNS.map((key) => csvField(row[key])).join(','))];
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="xiangbudao-${dayKey}.csv"`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(`\uFEFF${csv.join('\r\n')}\r\n`);
+    } catch (error) {
+      if (res.writableEnded || res.destroyed) return;
+      if (error instanceof RequestError) return json(res, error.status, { error: error.message });
+      console.error('[xiangbudao] answer API request failed:', error?.code ?? error?.name);
+      if (!res.headersSent) json(res, 500, { error: 'internal_error' });
+      else res.end();
+    }
+  }
+
+  return { handle, storageAvailable: Boolean(store), stop: () => delivery?.stop() };
+}

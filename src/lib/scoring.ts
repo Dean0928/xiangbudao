@@ -1,5 +1,5 @@
-import type { AnswerEntry, Question } from '../data/questions';
-import { DAILY_QUESTIONS, TOTAL_SCORE } from '../data/questions';
+import { LEXICAL_ALIASES } from '../data/lexicalAliases.ts';
+import { DAILY_QUESTIONS, TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
 
 export type TierKey = 'mythic' | 'rare' | 'fresh' | 'common' | 'crowd' | 'invalid';
 
@@ -81,12 +81,7 @@ export interface Evaluation {
   timedOut: boolean;
 }
 
-interface IndexedAnswer {
-  entry: AnswerEntry;
-  label: string;
-}
-
-const answerIndexes = new Map<string, Map<string, IndexedAnswer>>();
+const answerIndexes = new WeakMap<Question, Map<string, AnswerEntry>>();
 
 export function normalizeAnswer(input: string): string {
   return input
@@ -95,35 +90,48 @@ export function normalizeAnswer(input: string): string {
     .replace(/[\s\p{P}\p{S}]/gu, '');
 }
 
-function buildIndex(question: Question): Map<string, IndexedAnswer> {
-  const index = new Map<string, IndexedAnswer>();
+function buildIndex(question: Question): Map<string, AnswerEntry> {
+  const index = new Map(question.answers.map((entry) => [normalizeAnswer(entry.label), entry]));
   for (const entry of question.answers) {
-    const keys = [entry.label, ...(entry.aliases ?? [])];
-    for (const key of keys) {
+    for (const key of entry.aliases ?? []) {
       const normalized = normalizeAnswer(key);
       if (normalized && !index.has(normalized)) {
-        index.set(normalized, { entry, label: entry.label });
+        index.set(normalized, entry);
       }
     }
+  }
+
+  const excluded = new Set(question.invalidNotes.flatMap(({ match }) => match.map(normalizeAnswer)));
+  const lexical = new Map<string, AnswerEntry | null>();
+  for (const entry of question.answers) {
+    for (const key of LEXICAL_ALIASES[question.id]?.[entry.label] ?? []) {
+      const normalized = normalizeAnswer(key);
+      if (index.has(normalized) || excluded.has(normalized)) continue;
+      const previous = lexical.get(normalized);
+      lexical.set(normalized, previous === undefined || previous === entry ? entry : null);
+    }
+  }
+  for (const [key, match] of lexical) {
+    if (match) index.set(key, match);
   }
   return index;
 }
 
-function getIndex(question: Question): Map<string, IndexedAnswer> {
-  let index = answerIndexes.get(question.id);
+function getIndex(question: Question): Map<string, AnswerEntry> {
+  let index = answerIndexes.get(question);
   if (!index) {
     index = buildIndex(question);
-    answerIndexes.set(question.id, index);
+    answerIndexes.set(question, index);
   }
   return index;
 }
 
 const LEADING_FILLER =
-  /^(?:我觉得是|我觉得|应该是|答案是|我猜是|我猜|想到的是|想到一个|想到一种|想到一只|想到|一种|一个|一只|一头|一条|一棵|一瓶|一杯|一件|一台|一部|一家|一枚|一根|一块|一把|一支|一张|一辆|一匹|一位|个|只|种|叫)/u;
+  /^(?:我覺得是|我覺得|我觉得是|我觉得|應該是|应该是|答案是|我猜是|我猜|想到的是|想到|一種|一种|一個|一个|一隻|一只|一頭|一头|一條|一条|一棵|一瓶|一杯|一件|一臺|一台|一部|一家|一枚|一根|一塊|一块|一把|一支|一張|一张|一輛|一辆|一匹|一位|個|个|只|种|叫)/u;
 const TRAILING_PARTICLE = /[吧啊呀哦呢哈嘛啦]+$/u;
 
 function stripFillers(key: string): string[] {
-  const variants = new Set<string>();
+  const variants = new Set<string>([key.replace(TRAILING_PARTICLE, '')]);
   let current = key;
   for (let i = 0; i < 3; i += 1) {
     const next = current.replace(LEADING_FILLER, '');
@@ -134,7 +142,9 @@ function stripFillers(key: string): string[] {
   for (const candidate of Array.from(variants)) {
     variants.add(candidate.replace(TRAILING_PARTICLE, ''));
   }
-  return Array.from(variants);
+  variants.delete(key);
+  variants.delete('');
+  return [...variants];
 }
 
 export function scoreFromPct(pct: number): number {
@@ -170,8 +180,8 @@ export function evaluateAnswer(
   rawInput: string,
   options: { timedOut?: boolean } = {},
 ): Evaluation {
-  const raw = rawInput.trim();
   const timedOut = Boolean(options.timedOut);
+  const raw = timedOut ? '' : rawInput.trim();
   const normalized = normalizeAnswer(raw);
 
   if (!normalized) {
@@ -196,14 +206,13 @@ export function evaluateAnswer(
   }
 
   if (match) {
-    const { entry, label } = match;
-    const tier = tierFromPct(entry.pct);
+    const tier = tierFromPct(match.pct);
     return {
       valid: true,
       answer: raw,
-      matchedLabel: label,
-      pct: entry.pct,
-      score: scoreFromPct(entry.pct),
+      matchedLabel: match.label,
+      pct: match.pct,
+      score: scoreFromPct(match.pct),
       tier,
       timedOut,
     };

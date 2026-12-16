@@ -57,7 +57,7 @@ export function HomePage() {
   const { entries } = state;
 
   const inProgress = phase === 'playing' || phase === 'feedback';
-  const finished = phase === 'finished';
+  const finished = phase === 'finished' && state.dayKey === today.dayKey;
 
   function goToChallenge() {
     if (finished) {

@@ -8,26 +8,17 @@ import {
   Star4,
 } from '../components/Icons';
 import { Confetti } from '../components/Confetti';
-import { CountUp } from '../components/CountUp';
-import { Mascot } from '../components/Mascot';
+import { FlightChart } from '../components/FlightChart';
 import { TopBar } from '../components/TopBar';
-import { DAILY_QUESTIONS, SCORE_VERSION } from '../data/questions';
-import { getShanghaiDate } from '../lib/date';
+import { DAILY_QUESTIONS } from '../data/questions';
+import { dateForDayKey } from '../lib/date';
 import { formatDuration, formatPct, TIERS } from '../lib/scoring';
-import type { Tier } from '../lib/scoring';
 import { useGame } from '../state/GameContext';
-
-function moodForSummary(total: number, validCount: number, rareCount: number): Tier['mascot'] {
-  if (validCount === 0) return 'meh';
-  if (total >= 600) return 'wow';
-  if (rareCount > 0 || total >= 440) return 'smug';
-  return 'curious';
-}
 
 export function ResultPage() {
   const navigate = useNavigate();
   const { phase, state, summary, startNewGame } = useGame();
-  const today = getShanghaiDate();
+  const today = dateForDayKey(state.dayKey);
 
   useEffect(() => {
     if (phase === 'idle') navigate('/', { replace: true });
@@ -47,8 +38,6 @@ export function ResultPage() {
   const rarest = summary.rarest;
   const rarestIndex = rarest ? state.entries.findIndex((entry) => entry === rarest) : -1;
   const rarestQuestion = rarestIndex >= 0 ? DAILY_QUESTIONS[rarestIndex] : null;
-  const mood = moodForSummary(summary.total, summary.validCount, summary.rareCount);
-  const mascotTone = persona.color === '#FCE553' ? 'cream' : 'yellow';
   const showConfetti = summary.total >= 500 && summary.validCount > 0;
   const heroStyle = { '--persona-color': persona.color, '--persona-soft': persona.soft } as CSSProperties;
 
@@ -71,96 +60,25 @@ export function ResultPage() {
       </TopBar>
 
       <main className="result-main container">
-        <div className="result-heading">
+        <FlightChart
+          key={state.dayKey}
+          dayKey={state.dayKey}
+          playerId={state.round?.playerId}
+          total={summary.total}
+          entries={state.entries}
+          comparable={Boolean(state.round)}
+        />
+        <div className="result-summary">
           <div>
-            <span className="eyebrow eyebrow--cn">
-              <span className="result-heading__line" />
-              今日脑力报告 / BRAIN REPORT
-            </span>
-            <h1 className="display result-title">
-              你的脑回路，
-              <br />
-              长<span className="result-title__accent">这样。</span>
-            </h1>
+            <h2 className="display">{persona.title}</h2>
+            <p>{persona.quip}</p>
           </div>
-          <div className="result-date-stamp" aria-hidden="true">
-            <span className="result-date-stamp__num display">{today.compactLabel}</span>
-            <span className="result-date-stamp__label">DAILY REPORT</span>
-            <Star4 size={18} className="result-date-stamp__star" />
-          </div>
+          <dl>
+            <div><dt>稀有命中</dt><dd>{summary.rareCount} 题</dd></div>
+            <div><dt>撞车次数</dt><dd>{summary.crashCount} 次</dd></div>
+            <div><dt>答题用时</dt><dd>{formatDuration(summary.totalSeconds)}</dd></div>
+          </dl>
         </div>
-
-        <section className="report-hero" aria-label="总分与今日人格">
-          <div className="report-hero__copy">
-            <div className="report-hero__kicker">
-              <span className="pill pill--plain">今日挑战 · 7 道题</span>
-              <span className="report-hero__version">{SCORE_VERSION}</span>
-            </div>
-
-            <div className="report-score">
-              <CountUp value={summary.total} className="report-score__num display" duration={1100} />
-              <div className="report-score__meta">
-                <span className="report-score__max display">/ {summary.maximum}</span>
-                <span className="report-score__label">总分</span>
-              </div>
-            </div>
-
-            <div className="report-persona">
-              <span className="pill report-persona__pill">今日人格</span>
-              <h2 className="display report-persona__title">{persona.title}</h2>
-            </div>
-            <p className="report-persona__quip">{persona.quip}</p>
-
-            <dl className="report-stats">
-              <div className="report-stat">
-                <dt>最冷答案</dt>
-                <dd className="font-latin">
-                  {rarest ? (
-                    <>
-                      {formatPct(rarest.evaluation.pct ?? 0)}
-                      <small> 想到</small>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </dd>
-              </div>
-              <div className="report-stat">
-                <dt>稀有命中</dt>
-                <dd className="font-latin">
-                  {summary.rareCount}
-                  <small> 题</small>
-                </dd>
-              </div>
-              <div className="report-stat">
-                <dt title="预设占比超过 20% 的答案">撞车次数</dt>
-                <dd className="font-latin">
-                  {summary.crashCount}
-                  <small> 次</small>
-                </dd>
-              </div>
-              <div className="report-stat">
-                <dt>总用时</dt>
-                <dd className="font-latin">
-                  {formatDuration(summary.totalSeconds)}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="report-hero__art" aria-hidden="true">
-            <span className="report-hero__watermark display">?</span>
-            <span className="report-hero__seal">
-              <Star4 size={15} />
-              脑力认证
-            </span>
-            <Mascot mood={mood} tone={mascotTone} className="report-hero__mascot mascot-tilt" />
-            <span className="report-hero__ticket">
-              <span className="font-latin">NO. 001</span>
-              <span>想到别人想不到的</span>
-            </span>
-          </div>
-        </section>
 
         <div className="result-grid">
           <section className="report-list" aria-labelledby="report-list-title">
@@ -250,7 +168,7 @@ export function ResultPage() {
                   <p className="rare-card__answer display">“{rarest.answer}”</p>
                   <div className="rare-card__foot">
                     <span>
-                      只有 <strong>{formatPct(rarest.evaluation.pct ?? 0)}</strong> 的玩家会想到它
+                      预估有 <strong>{formatPct(rarest.evaluation.pct ?? 0)}</strong> 的人会想到它
                     </span>
                     <span className="rare-card__points font-latin">
                       +{rarest.evaluation.score}
@@ -288,8 +206,7 @@ export function ResultPage() {
             </div>
 
             <p className="result-note">
-              不编排名，也不替全人类发言。这里只展示你的真实作答与预设稀有度估算；
-              撞车＝预设占比超过 20% 的答案。接入实时统计后，数字会跟着人群一起更新。
+              计分和撞车次数使用预设答案占比。散点来自同一版题库中，其他浏览器当天的首个完整成绩。
             </p>
           </aside>
         </div>

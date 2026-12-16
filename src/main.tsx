@@ -7,6 +7,7 @@ import './styles/home.css';
 import './styles/play.css';
 import './styles/feedback.css';
 import './styles/result.css';
+import './styles/flight.css';
 import './styles/share.css';
 
 createRoot(document.getElementById('root')!).render(
