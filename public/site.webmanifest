@@ -1,0 +1,16 @@
+{
+  "name": "想不到！",
+  "short_name": "想不到",
+  "description": "7 道题，3 分钟。答案越冷门，分数越高。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F8F7F2",
+  "theme_color": "#FCE553",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

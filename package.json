@@ -1,0 +1,33 @@
+{
+  "name": "xiangbudao",
+  "private": true,
+  "version": "0.1.0",
+  "description": "想不到！——大众社交型中文知识竞猜网页游戏（首页 / 答题 / 单题反馈 / 结算 / 分享卡片）",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "packageManager": "pnpm@11.28.5",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^5.0.2",
+    "typescript": "~5.9.2",
+    "vite": "^7.1.4"
+  }
+}

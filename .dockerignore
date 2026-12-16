@@ -1,0 +1,12 @@
+node_modules
+dist
+preview
+.git
+.gitignore
+.tooling
+.DS_Store
+*.log
+.env
+.env.*
+README.md
+vercel.json
