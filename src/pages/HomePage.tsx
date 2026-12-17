@@ -12,7 +12,7 @@ import {
 import { Brand } from '../components/Brand';
 import { Mascot } from '../components/Mascot';
 import { TopBar } from '../components/TopBar';
-import { defaultBankVersion } from '../data/questions';
+import { defaultBankVersion, publishedBankVersion } from '../data/questions';
 import { dateForDayKey, getShanghaiDate } from '../lib/date';
 import { useGame } from '../state/GameContext';
 
@@ -74,22 +74,22 @@ export function HomePage() {
   const navigate = useNavigate();
   const today = useChallengeDay();
   const { dayKey } = today;
-  const { phase, startNewGame, state } = useGame();
+  const { phase, startNewGame, starting, state } = useGame();
   const { entries } = state;
 
-  const isCurrent = (date: string) => state.dayKey === date && state.round?.version === defaultBankVersion(date);
+  const isCurrent = (date: string) => state.dayKey === date &&
+    [defaultBankVersion(date), publishedBankVersion('classic')].includes(state.round?.version ?? '');
   const current = isCurrent(dayKey);
   const inProgress = current && (phase === 'playing' || phase === 'feedback');
   const finished = current && phase === 'finished';
   const roundPath = phase === 'feedback' ? '/feedback' : phase === 'finished' ? '/result' : '/play';
 
-  function goToChallenge() {
+  async function goToChallenge() {
     if (phase !== 'idle' && isCurrent(getShanghaiDate().dayKey)) {
       navigate(roundPath);
       return;
     }
-    startNewGame();
-    navigate('/play');
+    if (await startNewGame()) navigate('/play');
   }
 
   const stepNumber = phase === 'feedback' ? Math.max(1, entries.length) : Math.min(state.currentIndex + 1, 7);
@@ -103,7 +103,7 @@ export function HomePage() {
         <a className="topbar__link" href="#how">
           怎么玩
         </a>
-        <button type="button" className="btn btn--sm btn--dark topbar__cta" onClick={goToChallenge}>
+        <button type="button" className="btn btn--sm btn--dark topbar__cta" onClick={goToChallenge} disabled={starting}>
           {topLabel}
           <ArrowRight size={16} />
         </button>
@@ -140,6 +140,7 @@ export function HomePage() {
                 type="button"
                 className="btn btn--primary btn--lg hero__start"
                 onClick={goToChallenge}
+                disabled={starting}
               >
                 {primaryLabel}
                 <ArrowRight size={22} className="btn__arrow" />
@@ -306,7 +307,7 @@ export function HomePage() {
                 已经准备好了。
               </h2>
               <p>简单，但想拿高分很难。你现在的大脑，值 700 分。</p>
-              <button type="button" className="btn btn--dark btn--lg" onClick={goToChallenge}>
+              <button type="button" className="btn btn--dark btn--lg" onClick={goToChallenge} disabled={starting}>
                 {primaryLabel}
                 <ArrowUpRight size={22} className="btn__arrow btn__arrow--up" />
               </button>
@@ -328,7 +329,7 @@ export function HomePage() {
           </div>
           <div className="footer__links">
             <a href="#how">怎么玩</a>
-            <button type="button" onClick={goToChallenge}>
+            <button type="button" onClick={goToChallenge} disabled={starting}>
               {primaryLabel}
             </button>
             <span>xiangbudao.online</span>

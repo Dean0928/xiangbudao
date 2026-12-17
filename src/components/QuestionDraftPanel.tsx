@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { getShanghaiDate } from '../lib/date';
+import { useRef, useState, type FormEvent } from 'react';
 
 type Edition = 'classic' | 'museum';
 
 interface QuestionDraft {
+  id: string;
+  firstDay: string;
   mode: Edition;
   category: string;
   prompt: string;
@@ -13,8 +14,8 @@ interface QuestionDraft {
   ambiguousForms: Array<{ form: string; labels: string[] }>;
 }
 
-interface DraftBatch {
-  status: 'candidate';
+interface PublishedBatch {
+  status: 'published';
   source: 'deepseek';
   model: string;
   topic: string;
@@ -32,6 +33,8 @@ const ERRORS: Record<string, string> = {
   deepseek_invalid_draft: '草稿不完整、重复或格式不符。可改题材或减少题数后再试。',
   draft_generation_in_progress: '已有一个扩题请求在运行，请等它完成。',
   invalid_draft_request: '请选择有效的模式与题数，题材限 100 字。',
+  answer_store_unavailable: '题库存储暂时不可用，请稍后再试。',
+  published_question_exists: '生成的题已经在题库里，请再生成一批。',
 };
 
 export function QuestionDraftPanel({ token }: { token: string }) {
@@ -40,49 +43,44 @@ export function QuestionDraftPanel({ token }: { token: string }) {
   const [topic, setTopic] = useState('');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
-  const [batch, setBatch] = useState<DraftBatch>();
+  const [batch, setBatch] = useState<PublishedBatch>();
+  const lastRequest = useRef<{ spec: string; id: string } | null>(null);
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    const input = { mode, count, topic: topic.trim() };
+    const spec = JSON.stringify(input);
+    const requestId = lastRequest.current?.spec === spec ? lastRequest.current.id : crypto.randomUUID().replaceAll('-', '');
+    lastRequest.current = { spec, id: requestId };
     setPending(true);
     setMessage('');
     try {
-      const response = await fetch('/api/owner/question-drafts', {
+      const response = await fetch('/api/owner/questions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, count, topic }),
+        body: JSON.stringify({ ...input, requestId }),
         signal: AbortSignal.timeout(52_000),
       });
       const value = await response.json();
       if (!response.ok) {
-        setMessage(ERRORS[value?.error] ?? '暂时无法生成候选题，请稍后再试。');
+        setMessage(ERRORS[value?.error] ?? '暂时无法发布，请稍后再试。');
         return;
       }
-      if (value?.status !== 'candidate' || !Array.isArray(value.questions)) {
-        setMessage('生成服务返回了无法读取的草稿。');
+      if (value?.status !== 'published' || !Array.isArray(value.questions)) {
+        setMessage('发布结果无法读取。重试可查询同一批题的结果。');
         return;
       }
-      setBatch(value as DraftBatch);
-      setMessage(`已生成 ${value.questions.length} 道待审核题。`);
+      lastRequest.current = null;
+      setBatch(value as PublishedBatch);
+      setMessage(`已入库 ${value.questions.length} 道，按下方日期上线。`);
     } catch (error) {
       setMessage(error instanceof DOMException && error.name === 'TimeoutError'
-        ? '等待生成超时，可以减少题数后再试。'
-        : '暂时无法生成候选题，请稍后再试。');
+        ? '等待发布超时。请点击重试确认这一批的结果。'
+        : '未能确认发布结果，请重试。');
     } finally {
       setPending(false);
     }
-  }
-
-  function download() {
-    if (!batch) return;
-    const file = new Blob([JSON.stringify(batch, null, 2), '\n'], { type: 'application/json' });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `xiangbudao-question-drafts-${getShanghaiDate().dayKey}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   return (
@@ -107,20 +105,21 @@ export function QuestionDraftPanel({ token }: { token: string }) {
         </label>
         <label>
           题材（选填）
-          <input type="text" value={topic} maxLength={100}
+          <input type="text" value={topic} maxLength={100} placeholder="留空由 DeepSeek 自行选题"
             onChange={event => setTopic(event.target.value)} />
         </label>
         <button type="submit" className="btn btn--primary" disabled={pending}>
-          {pending ? '正在生成…' : '生成待审核题'}
+          {pending ? '正在生成并发布…' : '生成并发布'}
         </button>
+        <p>新题从最早明天起，每个模式每天加入一道。</p>
         {message && <p role="status">{message}</p>}
       </form>
 
       {batch && (
         <div className="owner-drafts__results">
           {batch.questions.map((question) => (
-            <details key={question.prompt}>
-              <summary>{EDITION_LABELS[question.mode]} · {question.prompt}</summary>
+            <details key={question.id}>
+              <summary>{question.firstDay} · {EDITION_LABELS[question.mode]} · {question.prompt}</summary>
               <p>{question.helper}</p>
               <ul>
                 {question.answers.map(answer => (
@@ -136,7 +135,6 @@ export function QuestionDraftPanel({ token }: { token: string }) {
               )}
             </details>
           ))}
-          <button type="button" className="btn btn--ghost" onClick={download}>下载题目草稿 JSON</button>
         </div>
       )}
     </section>

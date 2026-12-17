@@ -4,10 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { defaultBankVersion, LEGACY_BANK_VERSION, modeForBank, questionsForDay, type GameMode, type Question } from '../data/questions';
+import { defaultBankVersion, isPublishedBank, LEGACY_BANK_VERSION, modeForBank, questionsForDay, type GameMode, type Question } from '../data/questions';
 import { gameRoutes } from '../lib/gameRoutes';
 import { getShanghaiDate } from '../lib/date';
 import {
@@ -17,7 +18,7 @@ import {
   type GameResultEntry,
   type GameSummary,
 } from '../lib/scoring';
-import { createRound, flushRounds, isRoundIdentity, queueRound, type RoundIdentity } from '../lib/roundSync';
+import { createRound, fetchPublishedChallenge, flushRounds, isChallengePack, isRoundIdentity, queueRound, type RoundIdentity } from '../lib/roundSync';
 
 export type GamePhase = 'idle' | 'playing' | 'feedback' | 'finished';
 
@@ -28,6 +29,7 @@ interface GameState {
   questionStartedAt: number | null;
   finished: boolean;
   round?: RoundIdentity;
+  publishedQuestions?: readonly Question[];
 }
 
 interface GameContextValue {
@@ -39,7 +41,8 @@ interface GameContextValue {
   currentQuestion: Question;
   currentEntry: GameResultEntry | null;
   summary: GameSummary;
-  startNewGame: () => void;
+  starting: boolean;
+  startNewGame: () => Promise<boolean>;
   answerCurrent: (raw: string, options?: { timedOut?: boolean }) => void;
   goToNextQuestion: () => void;
   resetGame: () => void;
@@ -48,6 +51,10 @@ interface GameContextValue {
 const STORAGE_KEYS = { classic: 'xiangbudao:game:v1', museum: 'xiangbudao:game:wanwan' };
 function versionOf(state: Pick<GameState, 'round' | 'dayKey'>, mode: GameMode): string {
   return state.round?.version ?? (mode === 'museum' ? defaultBankVersion(state.dayKey, mode) : LEGACY_BANK_VERSION);
+}
+
+function roundQuestions(state: Pick<GameState, 'dayKey' | 'round' | 'publishedQuestions'>, mode: GameMode) {
+  return state.publishedQuestions ?? questionsForDay(state.dayKey, versionOf(state, mode));
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -93,7 +100,10 @@ function loadInitialState(mode: GameMode): GameState {
     const round = isRoundIdentity(parsed.round) ? parsed.round : undefined;
     if (round && modeForBank(round.version) !== mode) return fallback;
     if (!round && mode === 'museum') return fallback;
-    const questions = questionsForDay(parsed.dayKey, versionOf({ round, dayKey: parsed.dayKey }, mode));
+    const published = isPublishedBank(round?.version);
+    if (published && !isChallengePack(parsed.publishedQuestions)) return fallback;
+    const publishedQuestions = published ? parsed.publishedQuestions : undefined;
+    const questions = roundQuestions({ round, dayKey: parsed.dayKey, publishedQuestions }, mode);
     const entries = parsed.entries.slice(0, questions.length);
     for (let index = 0; index < entries.length; index += 1) {
       if (entries[index].questionId !== questions[index].id) return fallback;
@@ -113,6 +123,7 @@ function loadInitialState(mode: GameMode): GameState {
       questionStartedAt,
       finished,
       round,
+      publishedQuestions,
     };
   } catch {
     return fallback;
@@ -128,6 +139,8 @@ function getPhase(state: GameState): GamePhase {
 
 export function GameProvider({ children, mode = 'classic' }: { children: ReactNode; mode?: GameMode }) {
   const [state, setState] = useState<GameState>(() => loadInitialState(mode));
+  const [starting, setStarting] = useState(false);
+  const opening = useRef(false);
   const routes = gameRoutes(mode);
 
   useEffect(() => {
@@ -157,16 +170,24 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
 
   const phase = getPhase(state);
 
-  const startNewGame = useCallback(() => {
+  const startNewGame = useCallback(async () => {
+    if (opening.current) return false;
+    opening.current = true;
+    setStarting(true);
     const dayKey = getShanghaiDate().dayKey;
-    setState({
-      dayKey,
-      currentIndex: 0,
-      entries: [],
-      questionStartedAt: Date.now(),
-      finished: false,
-      round: createRound(dayKey, mode),
-    });
+    try {
+      const challenge = await fetchPublishedChallenge(dayKey, mode);
+      setState({
+        ...createIdleState(dayKey),
+        questionStartedAt: Date.now(),
+        round: createRound(dayKey, mode, challenge?.version),
+        publishedQuestions: challenge?.questions,
+      });
+      return true;
+    } finally {
+      opening.current = false;
+      setStarting(false);
+    }
   }, [mode]);
 
   const answerCurrent = useCallback(
@@ -174,7 +195,7 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
       const submittedAt = Date.now();
       setState((previous) => {
         if (previous.finished || previous.questionStartedAt === null) return previous;
-        const questions = questionsForDay(previous.dayKey, versionOf(previous, mode));
+        const questions = roundQuestions(previous, mode);
         if (previous.entries.length >= questions.length) return previous;
 
         const question = questions[previous.entries.length];
@@ -212,7 +233,7 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
     const now = Date.now();
     setState((previous) => {
       if (getPhase(previous) !== 'feedback') return previous;
-      const questions = questionsForDay(previous.dayKey, versionOf(previous, mode));
+      const questions = roundQuestions(previous, mode);
       if (previous.entries.length >= questions.length) {
         return { ...previous, currentIndex: questions.length, finished: true, questionStartedAt: null };
       }
@@ -228,7 +249,7 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
     setState(createIdleState(getShanghaiDate().dayKey));
   }, []);
 
-  const questions = questionsForDay(state.dayKey, versionOf(state, mode));
+  const questions = roundQuestions(state, mode);
   const currentQuestion = questions[Math.min(state.currentIndex, questions.length - 1)];
   const currentEntry = state.entries.length ? state.entries[state.entries.length - 1] : null;
   const summary = useMemo(() => summarizeGame(state.entries), [state.entries]);
@@ -243,6 +264,7 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
       currentQuestion,
       currentEntry,
       summary,
+      starting,
       startNewGame,
       answerCurrent,
       goToNextQuestion,
@@ -257,6 +279,7 @@ export function GameProvider({ children, mode = 'classic' }: { children: ReactNo
       currentQuestion,
       currentEntry,
       summary,
+      starting,
       startNewGame,
       answerCurrent,
       goToNextQuestion,

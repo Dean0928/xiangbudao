@@ -1,4 +1,4 @@
-import { defaultBankVersion, isBankVersion, type GameMode } from '../data/questions';
+import { defaultBankVersion, isBankVersion, publishedBankVersion, QUESTIONS_PER_CHALLENGE, type GameMode, type Question } from '../data/questions';
 import type { GameResultEntry } from './scoring';
 
 export interface RoundIdentity {
@@ -43,7 +43,7 @@ export function isRoundIdentity(value: unknown): value is RoundIdentity {
     && typeof round.roundId === 'string' && ID.test(round.roundId);
 }
 
-export function createRound(dayKey: string, mode: GameMode = 'classic'): RoundIdentity {
+export function createRound(dayKey: string, mode: GameMode = 'classic', version = defaultBankVersion(dayKey, mode)): RoundIdentity {
   let playerId = makeId();
   try {
     const saved = JSON.parse(window.localStorage.getItem(PLAYER_KEY) ?? 'null');
@@ -55,7 +55,27 @@ export function createRound(dayKey: string, mode: GameMode = 'classic'): RoundId
   } catch {
     // The current tab can still submit when storage is blocked.
   }
-  return { playerId, roundId: makeId(), version: defaultBankVersion(dayKey, mode) };
+  return { playerId, roundId: makeId(), version };
+}
+
+export function isChallengePack(value: unknown): value is Question[] {
+  return Array.isArray(value) && value.length === QUESTIONS_PER_CHALLENGE && value.every((question, index) =>
+    typeof question?.id === 'string' && question.index === index + 1 && typeof question.prompt === 'string' &&
+    typeof question.category === 'string' && typeof question.timeLimit === 'number' &&
+    Array.isArray(question.answers) && Array.isArray(question.invalidNotes));
+}
+
+export async function fetchPublishedChallenge(dayKey: string, mode: GameMode) {
+  try {
+    const query = new URLSearchParams({ date: dayKey, mode });
+    const response = await fetch(`/api/challenge?${query}`, { signal: AbortSignal.timeout(3_000) });
+    if (!response.ok) return null;
+    const value = await response.json();
+    if (value?.version !== publishedBankVersion(mode) || !isChallengePack(value.questions)) return null;
+    return { version: publishedBankVersion(mode), questions: value.questions as Question[] };
+  } catch {
+    return null;
+  }
 }
 
 export function queueRound(round: RoundIdentity, dayKey: string, entries: GameResultEntry[]) {

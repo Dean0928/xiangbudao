@@ -26,6 +26,7 @@ export interface Question {
   timeLimit: number;
   answers: AnswerEntry[];
   invalidNotes: InvalidNote[];
+  ambiguousForms?: Array<{ form: string; labels: string[] }>;
   reference?: string;
 }
 
@@ -729,6 +730,15 @@ export const ROTATION_BANK_VERSION = '3';
 export const MUSEUM_BANK_VERSION = 'museum-2';
 export const FIRST_MUSEUM_BANK_VERSION = 'museum-1';
 export const LEGACY_BANK_VERSION = '2';
+const PUBLISHED_VERSIONS = { classic: 'live-classic', museum: 'live-museum' } as const;
+
+export function publishedBankVersion(mode: GameMode): string {
+  return PUBLISHED_VERSIONS[mode];
+}
+
+export function isPublishedBank(version: unknown): boolean {
+  return version === PUBLISHED_VERSIONS.classic || version === PUBLISHED_VERSIONS.museum;
+}
 export const QUESTIONS_PER_CHALLENGE = ORIGINAL_PACK.length;
 export const TOTAL_SCORE = QUESTIONS_PER_CHALLENGE * 100;
 const expandedClassicPacks = [...CLASSIC_EXPANSION, ...CHALLENGE_PACKS];
@@ -779,11 +789,13 @@ export function defaultBankVersion(dayKey: string, mode: GameMode = 'classic'): 
 }
 
 export function modeForBank(version: unknown): GameMode {
-  return version === FIRST_MUSEUM_BANK_VERSION || version === MUSEUM_BANK_VERSION ? 'museum' : 'classic';
+  return version === FIRST_MUSEUM_BANK_VERSION || version === MUSEUM_BANK_VERSION ||
+    version === PUBLISHED_VERSIONS.museum ? 'museum' : 'classic';
 }
 
 export function usesConcepts(version: unknown): boolean {
-  return modeForBank(version) === 'museum' || version === BANK_VERSION || version === KNOWLEDGE_BANK_VERSION;
+  return isPublishedBank(version) || modeForBank(version) === 'museum' ||
+    version === BANK_VERSION || version === KNOWLEDGE_BANK_VERSION;
 }
 
 export function answerLimitForBank(version: unknown): number {

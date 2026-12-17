@@ -17,7 +17,7 @@ import { useGame } from '../state/GameContext';
 
 export function ResultPage() {
   const navigate = useNavigate();
-  const { phase, state, questions, summary, startNewGame, routes, mode } = useGame();
+  const { phase, state, questions, summary, startNewGame, starting, routes, mode } = useGame();
   const today = dateForDayKey(state.dayKey);
 
   useEffect(() => {
@@ -41,9 +41,8 @@ export function ResultPage() {
   const showConfetti = mode !== 'museum' && summary.total >= 500 && summary.validCount > 0;
   const heroStyle = { '--persona-color': persona.color, '--persona-soft': persona.soft } as CSSProperties;
 
-  function replay() {
-    startNewGame();
-    navigate(routes.play);
+  async function replay() {
+    if (await startNewGame()) navigate(routes.play);
   }
 
   return (
@@ -201,7 +200,7 @@ export function ResultPage() {
                 生成分享卡片
                 <ArrowUpRight size={21} className="btn__arrow btn__arrow--up" />
               </button>
-              <button type="button" className="btn btn--ghost result-actions__replay" onClick={replay}>
+              <button type="button" className="btn btn--ghost result-actions__replay" onClick={replay} disabled={starting}>
                 <Refresh size={17} />
                 再玩一次
               </button>

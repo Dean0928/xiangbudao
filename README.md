@@ -166,9 +166,9 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 
 在 Railway 服务的 Variables 设置 `DEEPSEEK_API_KEY`。服务端通过 [DeepSeek Chat Completions](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 调用 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。
 
-在 `/owner` 选择 **Authorised access** 并输入原有站主密钥，即可为普通版、进阶版或两个模式生成候选。每个模式每次 1–3 道，可选填题材。请求只包含题材、模式、数量和已有题干。服务端检查重复题干、字段和题数，并保留别名冲突信息供审核。生成结果可在页面展开并下载 JSON，经编辑核实后再进入发布排期。
+在 `/owner` 选择 **Authorised access** 并输入原有站主密钥。点击「生成并发布」可为普通版、进阶版或两个模式各生成 1–3 道，题材留空时由 DeepSeek 自行选题。整批通过题干去重、题数、字段及别名检查后写入 SQLite。后台显示每道题的北京时间首发日期和参考线索。
 
-只有站主生成候选题会调用 DeepSeek API。
+每个模式一天排一道，从最早下一个北京时间零点起加入当日七题。旧关卡可继续完成，线上新题使用独立的成绩组。只有站主扩题会调用 DeepSeek API。
 
 ---
 
