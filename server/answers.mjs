@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, defaultBankVersion, isBankVersion, questionsForDay } from '../src/data/questions.ts';
+import { FIRST_MUSEUM_BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, bankWasAvailable, isBankVersion, questionsForDay } from '../src/data/questions.ts';
 import { getShanghaiDate } from '../src/lib/date.ts';
 import { evaluateAnswer } from '../src/lib/scoring.ts';
 
@@ -31,7 +31,7 @@ function questionsForPost(value) {
   if (!value || typeof value !== 'object') return null;
   const { dayKey, version, playerId, roundId, answers } = value;
   if (!dayIsValid(dayKey) || !isBankVersion(version)) return null;
-  if (version === BANK_VERSION && defaultBankVersion(dayKey) !== BANK_VERSION) return null;
+  if (!bankWasAvailable(dayKey, version)) return null;
   const today = getShanghaiDate().dayKey;
   const earliest = getShanghaiDate(new Date(Date.now() - RETRY_DAYS * 86_400_000)).dayKey;
   if (dayKey > today || dayKey < earliest) return null;
@@ -195,14 +195,14 @@ function openStore(path) {
     SELECT r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
            a.timed_out, a.received_at, r.bank_version, a.entity_id, a.resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version = ?) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?)) = (? = 'museum'))
     ORDER BY a.received_at
   `);
   const reviewRows = db.prepare(`
     SELECT r.day_key AS date, a.question_id AS question, a.answer, COUNT(*) AS count, r.bank_version,
            COALESCE(a.resolution, 'unlisted') AS resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version = ?) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?)) = (? = 'museum'))
       AND a.timed_out = 0 AND a.accepted_as IS NULL AND a.answer != ''
       AND COALESCE(a.resolution, 'unlisted') IN ('unlisted', 'ambiguous')
     GROUP BY a.question_id, a.answer, r.bank_version, a.resolution
@@ -329,7 +329,7 @@ export function createAnswerApi(env = process.env) {
       if (!['', 'classic', 'museum'].includes(mode)) return json(res, 400, { error: 'invalid_mode' });
       const review = url.pathname === '/api/owner/review.csv';
       const columns = review ? REVIEW_COLUMNS : COLUMNS;
-      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode, MUSEUM_BANK_VERSION, mode);
+      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode, FIRST_MUSEUM_BANK_VERSION, MUSEUM_BANK_VERSION, mode);
       const csv = [columns.join(','), ...rows.map((row) => columns.map((key) => csvField(row[key])).join(','))];
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',

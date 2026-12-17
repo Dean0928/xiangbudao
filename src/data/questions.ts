@@ -1,3 +1,5 @@
+import { CLASSIC_EXPANSION } from './expandedPacks.ts';
+import { MUSEUM_EXPANSION } from './expandedMuseum.ts';
 import { MUSEUM_PACKS } from './museumPacks.ts';
 import { ROTATING_PACKS } from './rotatingPacks.ts';
 
@@ -718,14 +720,20 @@ const ROTATION_EPOCH = Date.parse(ROTATION_START);
 const DAY_MS = 86_400_000;
 
 const KNOWLEDGE_START = '2026-12-17';
+const EXPANSION_START = '2026-12-18';
+const EXPANSION_EPOCH = Date.parse(EXPANSION_START);
 export type GameMode = 'classic' | 'museum';
-export const BANK_VERSION = '4';
+export const BANK_VERSION = '5';
+export const KNOWLEDGE_BANK_VERSION = '4';
 export const ROTATION_BANK_VERSION = '3';
-export const MUSEUM_BANK_VERSION = 'museum-1';
+export const MUSEUM_BANK_VERSION = 'museum-2';
+export const FIRST_MUSEUM_BANK_VERSION = 'museum-1';
 export const LEGACY_BANK_VERSION = '2';
 export const QUESTIONS_PER_CHALLENGE = ORIGINAL_PACK.length;
 export const TOTAL_SCORE = QUESTIONS_PER_CHALLENGE * 100;
-export const QUESTION_BANK = [...CHALLENGE_PACKS.flat(), ...MUSEUM_PACKS.flat()];
+const expandedClassicPacks = [...CLASSIC_EXPANSION, ...CHALLENGE_PACKS];
+const expandedMuseumPacks = [...MUSEUM_EXPANSION, ...MUSEUM_PACKS];
+export const QUESTION_BANK = [...expandedClassicPacks.flat(), ...expandedMuseumPacks.flat()];
 
 const [first, second, third, fourth] = CHALLENGE_PACKS;
 // Alternating between disjoint pools prevents overlap across consecutive dates.
@@ -741,32 +749,65 @@ const calendar = Array.from({ length: QUESTIONS_PER_CHALLENGE }, (_, shift) =>
   }),
 ).flat();
 
+// Partition each block into two pools. The stride within each pool keeps
+// consecutive days disjoint, including the boundary between calendar cycles.
+function buildExpandedCalendar(packs: readonly (readonly Question[])[]): readonly (readonly Question[])[] {
+  const dayWidth = QUESTIONS_PER_CHALLENGE;
+  const groups = [
+    packs.filter((_, index) => index % 2 === 0).flat(),
+    packs.filter((_, index) => index % 2 === 1).flat(),
+  ];
+  return Array.from({ length: dayWidth }, (_, shift) =>
+    packs.map((_, dayInBlock) => {
+      const pool = groups[dayInBlock % 2];
+      const start = (shift * (pool.length / dayWidth)) + Math.floor(dayInBlock / 2) * dayWidth;
+      return Array.from({ length: dayWidth }, (_, index) => ({
+        ...pool[(start + index) % pool.length], index: index + 1,
+      }));
+    }),
+  ).flat();
+}
+
+const expandedClassicCalendar = buildExpandedCalendar(expandedClassicPacks);
+const expandedMuseumCalendar = buildExpandedCalendar(expandedMuseumPacks);
+
 export function defaultBankVersion(dayKey: string, mode: GameMode = 'classic'): string {
-  if (mode === 'museum') return MUSEUM_BANK_VERSION;
-  if (dayKey >= KNOWLEDGE_START) return BANK_VERSION;
+  if (mode === 'museum') return dayKey >= EXPANSION_START ? MUSEUM_BANK_VERSION : FIRST_MUSEUM_BANK_VERSION;
+  if (dayKey >= EXPANSION_START) return BANK_VERSION;
+  if (dayKey >= KNOWLEDGE_START) return KNOWLEDGE_BANK_VERSION;
   return dayKey < ROTATION_START ? LEGACY_BANK_VERSION : ROTATION_BANK_VERSION;
 }
 
 export function modeForBank(version: unknown): GameMode {
-  return version === MUSEUM_BANK_VERSION ? 'museum' : 'classic';
+  return version === FIRST_MUSEUM_BANK_VERSION || version === MUSEUM_BANK_VERSION ? 'museum' : 'classic';
+}
+
+export function usesConcepts(version: unknown): boolean {
+  return modeForBank(version) === 'museum' || version === BANK_VERSION || version === KNOWLEDGE_BANK_VERSION;
 }
 
 export function answerLimitForBank(version: unknown): number {
-  return version === MUSEUM_BANK_VERSION || version === BANK_VERSION ? 64 : ANSWER_LIMIT;
+  return usesConcepts(version) ? 64 : ANSWER_LIMIT;
 }
 
-
 export function isBankVersion(version: unknown): version is string {
-  return version === LEGACY_BANK_VERSION || version === ROTATION_BANK_VERSION
-    || version === BANK_VERSION || version === MUSEUM_BANK_VERSION;
+  return version === LEGACY_BANK_VERSION || version === ROTATION_BANK_VERSION || usesConcepts(version);
+}
+
+export function bankWasAvailable(dayKey: string, version: string): boolean {
+  if (version === BANK_VERSION || version === MUSEUM_BANK_VERSION) return dayKey >= EXPANSION_START;
+  if (version === KNOWLEDGE_BANK_VERSION) return dayKey >= KNOWLEDGE_START;
+  return true;
 }
 
 // A YYYY-MM-DD key already denotes a Shanghai calendar date. Subtracting UTC
 // representations of two keys keeps selection independent of device timezone.
 export function questionsForDay(dayKey: string, version = defaultBankVersion(dayKey)): readonly Question[] {
   if (version === LEGACY_BANK_VERSION) return ORIGINAL_PACK;
-  const dayOffset = (Date.parse(dayKey) - ROTATION_EPOCH) / DAY_MS;
-  const schedule = version === MUSEUM_BANK_VERSION ? MUSEUM_PACKS : calendar;
+  const expanded = version === BANK_VERSION || version === MUSEUM_BANK_VERSION;
+  const dayOffset = (Date.parse(dayKey) - (expanded ? EXPANSION_EPOCH : ROTATION_EPOCH)) / DAY_MS;
+  const museum = modeForBank(version) === 'museum';
+  const schedule = expanded ? (museum ? expandedMuseumCalendar : expandedClassicCalendar) : (museum ? MUSEUM_PACKS : calendar);
   return schedule[((dayOffset % schedule.length) + schedule.length) % schedule.length];
 }
 export const ANSWER_LIMIT = 18;

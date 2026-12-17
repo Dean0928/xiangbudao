@@ -1,6 +1,6 @@
 import { AMBIGUOUS_ALIASES, KNOWLEDGE_ALIASES, type KnowledgeEntry } from '../data/knowledgeAliases.ts';
 import { LEXICAL_ALIASES } from '../data/lexicalAliases.ts';
-import { BANK_VERSION, MUSEUM_BANK_VERSION, TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
+import { TOTAL_SCORE, usesConcepts, type Question, type AnswerEntry } from '../data/questions.ts';
 
 export type TierKey = 'mythic' | 'rare' | 'fresh' | 'common' | 'crowd' | 'invalid';
 
@@ -172,6 +172,7 @@ function compactConcept(value: string): string {
 function conceptKey(question: Question, compact: string): string {
   // SI symbols are case-sensitive. In particular s ≠ S and C ≠ °C.
   if (question.id === 'museum-named-si' && /^(?:[a-zA-Z]{1,3}|°[Cc]|Ω)$/u.test(compact)) return compact;
+  if (question.id === 'museum-fourth-period-d' && /^[A-Za-z]{1,2}$/u.test(compact)) return compact;
   return compact.toLowerCase();
 }
 
@@ -259,7 +260,7 @@ export function evaluateAnswer(
   const timedOut = Boolean(options.timedOut);
   const raw = timedOut ? '' : rawInput.trim();
   const normalized = normalizeAnswer(raw);
-  const useConcepts = options.version === BANK_VERSION || options.version === MUSEUM_BANK_VERSION;
+  const useConcepts = usesConcepts(options.version);
 
   if (!normalized) {
     return {
