@@ -7,8 +7,8 @@
 - 官方网站：<https://xiangbudao.online>
 - 首发版本：v0.1
 - 技术栈：React 19、TypeScript、Vite 7、Node.js 与 SQLite。生产服务提供静态资源和答题 API。
-- 北京时间午夜轮换七道题。28 道题排成 28 天的循环，相邻日期无重复。每四天走完全部题目，循环后仍按各自日期汇总答题数据。
-- [万万想不到](https://xiangbudao.online/wanwan) 是同站的进阶模式，首发 14 题，独立保存进度及统计成绩。
+- 北京时间午夜轮换七道题。普通版新增 21 道题，扩容至 49 道、49 天循环，相邻日期无重复。循环后仍按各自日期汇总答题数据。
+- [万万想不到](https://xiangbudao.online/wanwan) 是同站的进阶模式，扩容至 35 道题、35 天循环，独立保存进度及统计成绩。
 - 答案得分使用题库预设稀有度。结算页的真人散点来自当天完赛记录，分别展示总分和单题分布。
 
 ![五屏产品预览](preview/all-five.png)
@@ -138,9 +138,9 @@ node scripts/build-wordnet-aliases.mjs /path/to/wn-data-cmn.tab /path/to/opencc-
 ### 答题数据
 
 - 浏览器逐题提交匿名作答，断线后重试。服务器共享题库重新评分，重复提交不产生重复记录。未收录答案同样保存，方便以后核对和补录。
-- `GET /api/population?date=YYYY-MM-DD&version=4` 公开普通版的分数和人数聚合数据，进阶版使用 version=museum-1。旧客户端省略版本时始终读取旧版分布。原始回答仅能通过受保护的导出接口和站主配置的 webhook 读取。
+- `GET /api/population?date=YYYY-MM-DD&version=5` 公开扩容版普通模式的分数和人数聚合数据，进阶模式使用 `version=museum-2`。旧客户端省略版本时始终读取旧版分布。原始回答仅能通过受保护的导出接口和站主配置的 webhook 读取。
 - `/owner` 支持按北京时间日期下载 CSV，包含问题 ID、原始答复、命中词、分数、是否超时、写入时间、题库版本和新版实体 ID。后台也可按模式导出待审核词条。既有旧版浏览器记录保留本地成绩。
-- 轮换版从 2026-12-17 开始。旧版在途存档和补传仍可完成原题；按题库版本划分统计样本。扩展排期需保留已发布日期的映射。
+- 轮换版从 2026-12-17 开始。旧版在途存档和补传仍可完成原题；按题库版本划分统计样本。扩容从北京时间 2026-12-18 开始（普通版 5，进阶版 museum-2）。版本 2、3、4、museum-1 仍按原题表保存或查看；扩展排期需保留已发布日期的映射。
 
 ---
 
@@ -162,6 +162,16 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 
 ---
 
+## 站主扩题
+
+在 Railway 服务的 Variables 设置 `DEEPSEEK_API_KEY`。服务端通过 [DeepSeek Chat Completions](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 调用 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。
+
+在 `/owner` 选择 **Authorised access** 并输入原有站主密钥，即可为普通版、进阶版或两个模式生成候选。每个模式每次 1–3 道，可选填题材。请求只包含题材、模式、数量和已有题干。服务端检查重复题干、字段和题数，并保留别名冲突信息供审核。生成结果可在页面展开并下载 JSON，经编辑核实后再进入发布排期。
+
+只有站主生成候选题会调用 DeepSeek API。
+
+---
+
 ## 部署到 Railway（推荐）
 
 `Dockerfile` 使用 Node 24。Railway 命中根目录 Dockerfile 后负责构建和启动服务，`/healthz` 的 `answerStorage` 字段可以确认作答存储是否启用。
@@ -170,7 +180,8 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 | --- | --- |
 | 持久卷挂载到 `/data` | SQLite 保存于 Railway 注入的 `RAILWAY_VOLUME_MOUNT_PATH`。Railway 上缺少卷时，答题仍可继续，服务端会等存储可用。 |
 | `RAILWAY_RUN_UID=0` | Railway 卷默认由 root 挂载，当前镜像以非 root 用户启动。按 [Railway 的卷权限说明](https://docs.railway.com/volumes#permissions) 设置此变量以允许写入。 |
-| `ADMIN_ANSWERS_TOKEN` | 服务端随机长密钥，配置后可访问 `/owner` 导出。 |
+| `ADMIN_ANSWERS_TOKEN` | 后台访问密钥，用于授权导出和扩题。 |
+| `DEEPSEEK_API_KEY` | 站主扩题所用的服务端 DeepSeek API 密钥。 |
 | `ANSWER_WEBHOOK_URL` | 可选的站主 HTTPS 接收地址。配置后，服务会逐批推送已收集的答复，失败自动重试。 |
 | `ANSWER_WEBHOOK_TOKEN` | 可选的 webhook Bearer 密钥。由接收端校验。 |
 
