@@ -11,6 +11,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { createAnswerApi } from './server/answers.mjs';
 
 const DIST_DIR = resolve(fileURLToPath(new URL('./dist', import.meta.url)));
 const RAW_PORT = process.env.PORT ?? '3000';
@@ -26,6 +27,8 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   console.error(`[xiangbudao] Invalid PORT "${RAW_PORT}".`);
   process.exit(1);
 }
+
+const answerApi = createAnswerApi();
 
 const MIME_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -56,7 +59,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
-/** @type {Map<string, { body: Buffer, gzip: Buffer | null, type: string, etag: string } | null>} */
+/** @type {Map<string, { body: Buffer, gzip: Buffer | null, type: string, etag: string }>} */
 const assetCache = new Map();
 
 function loadAsset(relativePath) {
@@ -64,7 +67,6 @@ function loadAsset(relativePath) {
 
   const absolutePath = resolve(DIST_DIR, relativePath);
   if (absolutePath !== DIST_DIR && !absolutePath.startsWith(DIST_DIR + sep)) {
-    assetCache.set(relativePath, null);
     return null;
   }
 
@@ -72,11 +74,9 @@ function loadAsset(relativePath) {
   try {
     stats = statSync(absolutePath);
   } catch {
-    assetCache.set(relativePath, null);
     return null;
   }
   if (!stats.isFile()) {
-    assetCache.set(relativePath, null);
     return null;
   }
 
@@ -128,7 +128,9 @@ function sendEntry(req, res, entry, cacheControl) {
     return;
   }
 
-  const acceptsGzip = Boolean(entry.gzip) && /\bgzip\b/i.test(String(req.headers['accept-encoding'] ?? ''));
+  const encodings = String(req.headers['accept-encoding'] ?? '').toLowerCase().split(',');
+  const gzip = encodings.find((item) => item.trim().split(';')[0].trim() === 'gzip');
+  const acceptsGzip = Boolean(entry.gzip && gzip && !/;\s*q\s*=\s*0(?:\.0*)?\s*$/u.test(gzip));
   const body = acceptsGzip ? entry.gzip : entry.body;
   if (acceptsGzip) headers['Content-Encoding'] = 'gzip';
   headers['Content-Length'] = body.length;
@@ -141,11 +143,6 @@ function sendEntry(req, res, entry, cacheControl) {
 const server = createServer((req, res) => {
   try {
     const method = req.method ?? 'GET';
-    if (method !== 'GET' && method !== 'HEAD') {
-      sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
-      return;
-    }
-
     let url;
     try {
       url = new URL(req.url ?? '/', 'http://localhost');
@@ -154,8 +151,19 @@ const server = createServer((req, res) => {
       return;
     }
 
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      void answerApi.handle(req, res, url);
+      return;
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+      sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
+      return;
+    }
+
     if (url.pathname === '/healthz') {
-      const payload = JSON.stringify({ ok: true, service: 'xiangbudao', uptime: Math.round(process.uptime()) });
+      const payload = JSON.stringify({
+        ok: true, service: 'xiangbudao', answerStorage: answerApi.storageAvailable, uptime: Math.round(process.uptime()),
+      });
       const body = Buffer.from(payload, 'utf8');
       const headers = {
         ...SECURITY_HEADERS,
@@ -184,7 +192,7 @@ const server = createServer((req, res) => {
     let relativePath = pathname.replace(/^\/+/, '');
     if (relativePath === '') relativePath = 'index.html';
 
-    const isPrivate = relativePath.startsWith('.') || relativePath === '_redirects';
+    const isPrivate = relativePath.split('/').some((part) => part.startsWith('.')) || relativePath === '_redirects';
     if (isPrivate) {
       sendText(res, 404, 'Not Found');
       return;
@@ -232,6 +240,7 @@ server.listen(PORT, HOST, () => {
 
 function shutdown(signal) {
   console.log(`[xiangbudao] received ${signal}, shutting down...`);
+  answerApi.stop();
   server.close((error) => {
     process.exit(error ? 1 : 0);
   });

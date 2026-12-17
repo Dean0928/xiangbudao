@@ -2,12 +2,12 @@
 
 > 你以为你很小众？来，试试。
 
-面向大众社交传播的中文知识竞猜网页游戏首发前端。7 道题、约 3 分钟、无需登录；写下第一个蹦出来的答案，答案越冷门，分数越高。
+面向大众社交传播的中文知识竞猜网页游戏。7 道题、约 3 分钟、无需登录；写下第一个蹦出来的答案，答案越冷门，分数越高。
 
 - 官方网站：<https://xiangbudao.online>
 - 首发版本：v0.1
-- 技术栈：React 19 + TypeScript + Vite 7 + 原生 CSS；生产环境使用零依赖 Node 静态服务器，内置 Dockerfile，可直接部署 Railway
-- 本题库与稀有度为**预设估算**（演示数据），页面内已明确标注；接入真实答题统计后按同一数据结构替换即可。
+- 技术栈：React 19、TypeScript、Vite 7、Node.js 与 SQLite。生产服务提供静态资源和答题 API。
+- 答案得分使用题库预设稀有度。结算页的真人散点来自当天完赛记录，分别展示总分和单题分布。
 
 ![五屏产品预览](preview/all-five.png)
 
@@ -15,15 +15,16 @@
 
 ---
 
-## 五个界面与路由
+## 页面与路由
 
 | 界面 | 路由 | 说明 |
 | --- | --- | --- |
 | 首页 | `/` | 品牌主视觉、当日挑战入口、三步玩法、续玩/查看成绩状态 |
 | 答题页 | `/play` | 7 题进度、28 秒倒计时、自由中文输入、Enter/按钮提交、超时自动交卷 |
 | 单题反馈页 | `/feedback` | 有效/无效反馈、0—100 分、稀有度刻度、参考答案参考与趣味文案 |
-| 结算页 | `/result` | 总分 700、今日人格、最冷答案、逐题脑回路清单、分享入口 |
+| 结算页 | `/result` | 从地面起飞的得分标记、真实玩家散点、与中位数的分差、总分和单题切换 |
 | 分享卡片页 | `/share` | 不剧透答案的 4:5 分享海报、保存 PNG、系统分享/复制文案/复制链接、二维码 |
+| 答案导出 | `/owner` | 按北京时间日期导出 CSV，需要服务端设置的访问密钥 |
 
 答题流程：首页 → 答题 → 单题反馈 → 下一题 → … → 第 7 题反馈 → 交卷 → 结算 → 分享卡片。
 
@@ -31,7 +32,7 @@
 
 ## 快速开始
 
-环境要求：Node.js ≥ 22.13（推荐 24 LTS，仓库附带 `.nvmrc`）与 pnpm 11（`packageManager: pnpm@11.28.5`）。
+环境要求：Node.js ≥ 22.18（推荐 24 LTS，仓库附带 `.nvmrc`）与 pnpm 11（`packageManager: pnpm@11.28.5`）。
 
 ```bash
 pnpm install
@@ -43,7 +44,7 @@ pnpm preview    # Vite 预览构建产物：http://localhost:4173
 
 生产服务器支持 `PORT`（Railway 自动注入，默认 `3000`）与 `HOST`（默认 `0.0.0.0`）环境变量；`/healthz` 返回 `{ "ok": true }` 作为健康检查。
 
-仓库内已随附最新生产构建 `dist/`；`preview/` 为验收截图与分享卡片物料。
+生产构建由 `pnpm build` 生成。`preview/` 保留早期版截图和分享卡片。需要在 Vite 开发服务器上测试答题 API 时，同时启动 `pnpm start`，Vite 会把 `/api` 代理到本地 3000 端口。
 
 
 ---
@@ -56,13 +57,13 @@ pnpm preview    # Vite 预览构建产物：http://localhost:4173
 - 稀有度分层：万里挑一（≤1%）、小众脑回路（≤5%）、有点想法（≤12%）、正常发挥（≤20%）、全员撞车（>20%）。
 - 答案识别支持：全半角与大小写归一、去空格标点、常见前缀「一种/一个/我觉得是…」、别名（如「番茄」不等于「紫番茄」）、每题专属“差一点就对了”的提示文案。
 - 进度写入 `localStorage`，刷新、暂存离开后可继续；每日按北京时间切换。
-- 不虚构排名与实时百分比；反馈页、结算页、分享卡片均标注「预设稀有度估算」。
+- 结算图按分数映射垂直高度，横坐标用于错开散点。偏离值为玩家分数减样本中位数。每个浏览器当天首次完成的成绩进入分布，当前浏览器及重复挑战不进入比较样本。样本超过 240 局时，散点按分数排序后等距抽样，中位数仍按全量计算。
 
 ### 视觉与交互
 - 品牌色：明黄 `#FCE553`、橙红 `#FF593D`、浅紫 `#D9D0FF`、浅绿 `#C9EDB5`、炭黑 `#202020`、米白 `#F8F7F2`。
 - 展示字体为得意黑（Smiley Sans），数字与英文小标为 Space Grotesk，正文使用系统中文字体。
 - 自绘「小想」问号小人 SVG，按 `curious / wow / smug / meh / sleepy` 切换表情与动作。
-- 主要动效：首页票根悬浮与贴纸、字母滚动条、反馈分数数字滚动与稀有度标尺、结算逐题入场、高分解锁彩带、移动端自适应布局；完整支持 `prefers-reduced-motion`。
+- 主要动效：首页票根悬浮与贴纸、字母滚动条、反馈分数数字滚动与稀有度标尺、玩家标记由地面升到对应分数、高分解锁彩带、移动端自适应布局；完整支持 `prefers-reduced-motion`。
 - 键盘可用：Enter 提交（处理中文输入法合成状态）、可见焦点样式、语义化标签与 `aria-live` 提示。
 
 ### 分享卡片
@@ -82,7 +83,9 @@ src/
   App.tsx                  路由与滚动复位
   data/
     questions.ts           首发 7 题、答案别名、预设占比、纠错提示
+    lexicalAliases.ts      审核后的词网别名和繁体写法
   lib/
+    roundSync.ts           作答补传与分布拉取
     scoring.ts             归一化、答案评估、分层、人格、汇总
     date.ts                北京时间日期与时长格式
   state/
@@ -99,7 +102,8 @@ src/
 public/
   favicon.svg  apple-touch-icon.png  icon-192.png  icon-512.png
   og-cover.png  site.webmanifest  _redirects
-server.mjs                 零依赖生产静态服务器（SPA 回退 / gzip / 缓存 / 健康检查）
+server.mjs                 生产服务器（SPA 回退 / gzip / 缓存 / 健康检查）
+server/answers.mjs         SQLite 作答记录、真人分布、CSV 和 webhook
 Dockerfile                 Railway 多阶段构建（Node 24 + pnpm 11）
 .dockerignore              构建上下文裁剪
 ```
@@ -116,42 +120,47 @@ a('紫薯', 17.6, ['紫地瓜', '紫番薯']) // 展示答案、预估想到人�
 
 - `pct` 为「预估有多少比例的玩家会想到该答案」，不是实时统计；相同答案取 `label` 与 `aliases` 中任一写法均可命中。
 - `invalidNotes` 用于「差一点就对了」的吐槽，例如大熊猫、电风扇、蝙蝠等常见误区。
-- 计分版本常量 `SCORE_VERSION = 'v1 · 预设稀有度'`，展示在结算页与海报页脚。
+- 计分版本常量 `SCORE_VERSION = 'v1 · 预设稀有度'`，展示在分享海报页脚。
 
-### 接入后端时建议的数据契约
+### 中文词网
 
-```ts
-// 每日题目接口
-GET /api/daily?date=YYYY-MM-DD
-{
-  "dayKey": "2026-12-16",
-  "scoreVersion": "v1",
-  "questions": [{ "id", "index", "category", "prompt", "helper", "placeholder", "timeLimit" }]
-}
+`scripts/build-wordnet-aliases.mjs` 从固定版本的 [Chinese Open Wordnet](https://github.com/omwn/omw-data/tree/406bf83b3c507a3d1f26e88252d5d66893fd36bf/wns/cow) 提取审过的同义词，并用 OpenCC JS 1.0.5 从已知词生成繁体写法。评分只匹配题目内的标准答案和可核对的别名。显式配置优先，词网别名冲突时不自动判分。品牌、季节、颜色等具体条件仍由题库维护。
 
-// 提交答案接口
-POST /api/answer
-{ "dayKey": "2026-12-16", "questionId": "purple-food", "answer": "紫薯" }
-→ { "valid": true, "matchedLabel": "紫薯", "pct": 17.6, "score": 49, "tier": "common", "source": "estimated" }
+重新生成时，把固定版本的 `wn-data-cmn.tab` 和 OpenCC JS 包里的 `dist/esm/full.js` 传给脚本。产物已提交，部署时无需下载语料。
+
+```bash
+node scripts/build-wordnet-aliases.mjs /path/to/wn-data-cmn.tab /path/to/opencc-js/dist/esm/full.js
 ```
 
-前端 `Evaluation` 结构已经兼容以上字段；把 `evaluateAnswer` 替换为接口调用即可，界面无需改动。接入真实统计后，把 `source` 从 `estimated` 切换为 `live`，并同步调整页面脚注。
+### 答题数据
+
+- 浏览器逐题提交匿名作答，断线后重试。服务器共享题库重新评分，重复提交不产生重复记录。未收录答案同样保存，方便以后核对和补录。
+- `GET /api/population?date=YYYY-MM-DD` 公开分数和人数的聚合数据。原始回答仅能通过受保护的导出接口和站主配置的 webhook 读取。
+- `/owner` 支持按北京时间日期下载 CSV，包含问题 ID、原始答复、命中词、分数、是否超时、写入时间和题库版本。既有旧版浏览器记录保留本地成绩。
+- 调整计分口径或题库时递增 `BANK_VERSION`，不同版本不会混入当天同一批比较数据。
 
 ---
 
 ## 部署到 Railway（推荐）
 
-项目已经按 Railway 的容器部署方式准备好，不需要数据库、不需要额外常驻进程：
+`Dockerfile` 使用 Node 24。Railway 命中根目录 Dockerfile 后负责构建和启动服务，`/healthz` 的 `answerStorage` 字段可以确认作答存储是否启用。
 
-- **`Dockerfile`**：多阶段构建。构建阶段安装 `pnpm@11.28.5`、执行 `pnpm install --frozen-lockfile` 与 `pnpm build`；运行阶段只保留 `dist/`、`server.mjs` 与 `package.json`，以非 root 用户 `node` 启动。
-- **`server.mjs`**：零依赖 Node 静态服务器，绑定 `0.0.0.0:$PORT`；提供 SPA 回退（`/play`、`/feedback`、`/result`、`/share` 刷新均不 404）、gzip、ETag、长缓存与 `/healthz`。
-- **无需手动配置环境变量**：Railway 会自动注入 `PORT`。如需覆盖监听地址，可添加 `HOST`（默认 `0.0.0.0`）。
-- 不依赖已弃用的 `railway.toml` / `railway.json`：Railway 检测到仓库根目录的 `Dockerfile` 会直接用它构建；健康检查路径在服务面板设置即可。
+| 配置 | 作用 |
+| --- | --- |
+| 持久卷挂载到 `/data` | SQLite 保存于 Railway 注入的 `RAILWAY_VOLUME_MOUNT_PATH`。Railway 上缺少卷时，答题仍可继续，服务端会等存储可用。 |
+| `RAILWAY_RUN_UID=0` | Railway 卷默认由 root 挂载，当前镜像以非 root 用户启动。按 [Railway 的卷权限说明](https://docs.railway.com/volumes#permissions) 设置此变量以允许写入。 |
+| `ADMIN_ANSWERS_TOKEN` | 服务端随机长密钥，配置后可访问 `/owner` 导出。 |
+| `ANSWER_WEBHOOK_URL` | 可选的站主 HTTPS 接收地址。配置后，服务会逐批推送已收集的答复，失败自动重试。 |
+| `ANSWER_WEBHOOK_TOKEN` | 可选的 webhook Bearer 密钥。由接收端校验。 |
+
+Webhook 请求体为 `{"answers":[{"id","date","question","answer","accepted_as","score","timed_out","received_at","bank_version"}]}`，返回 HTTP 2xx 即确认。接收端可用每条记录的 `id` 去重。webhook 开启后也会发送尚未投递的历史作答。
+
+本地默认把 SQLite 写入被 Git 忽略的 `.data/answers.sqlite`。可用 `XIANGBUDAO_DB_PATH` 覆盖路径。Railway 持久卷使用单副本。
 
 ### 方式 A：GitHub 自动部署（推荐）
 
 1. 把本项目推送到 GitHub。如果仓库是整个工作区，请只把 `xiangbudao/` 作为仓库根目录，或在 Railway 服务设置的 **Root Directory** 填 `xiangbudao`。
-2. Railway 控制台 → **New Project** → **Deploy from GitHub repo** → 选择仓库。Railway 会识别 `Dockerfile` 开始构建，无需填写 Build Command / Start Command。
+2. Railway 控制台 → **New Project** → **Deploy from GitHub repo** → 选择仓库。已有服务可沿用连接到的部署分支。按上表挂载卷并设置变量。
 3. 在服务 **Settings → Deploy → Healthcheck Path** 填 `/healthz`（推荐），超时保持默认即可。
 4. 在 **Settings → Networking → Public Networking → Generate Domain** 生成临时 `*.up.railway.app` 域名，打开首页、完成一局并测试保存分享卡片。
 5. 后续每次 `git push` 到部署分支，Railway 会自动重新构建并上线。
@@ -200,7 +209,7 @@ curl -I http://127.0.0.1:3000/assets/$(ls dist/assets | grep '\.css$' | head -1)
 - **Vercel**：导入仓库，Build Command `pnpm build`，Output Directory `dist`；项目已附 `vercel.json`。
 - **Netlify 等**：发布目录 `dist`，`public/_redirects` 已包含 `/* /index.html 200`。
 - **自有 Nginx**：把 `dist/` 作为静态目录并配置 `try_files $uri $uri/ /index.html;`。
-- 以上静态托管方式与 Railway 的 Node 服务器互不冲突，按实际使用的平台选择即可。
+- 静态托管只提供浏览器内的游戏。答题收集、真实分布、CSV 和 webhook 需要运行 Node 服务。
 
 ---
 
@@ -220,7 +229,8 @@ curl -I http://127.0.0.1:3000/assets/$(ls dist/assets | grep '\.css$' | head -1)
 
 - **得意黑 Smiley Sans** — Atelier Anchor，SIL Open Font License 1.1；通过 `@fontsource/smiley-sans` 获取 woff2 子集。
 - **Space Grotesk** — Florian Karsten，SIL Open Font License 1.1；通过 `@fontsource-variable/space-grotesk` 获取 woff2。
-- 运行时依赖：React、React Router、qrcode、html-to-image。构建工具：Vite、TypeScript。生产静态服务器仅使用 Node.js 内置模块。
+- 运行时依赖：React、React Router、qrcode、html-to-image。构建工具：Vite、TypeScript。生产服务使用 Node.js 的内置 HTTP 和 SQLite 模块。
+- **Chinese Open Wordnet** — Francis Bond、Shan Wang。[许可](public/third-party/chinese-open-wordnet-LICENSE.txt)。
 
 ---
 

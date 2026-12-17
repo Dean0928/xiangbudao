@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Home, Star4 } from '../components/Icons';
 import { Brand } from '../components/Brand';
 import { ProgressRail } from '../components/ProgressRail';
+import { ANSWER_LIMIT } from '../data/questions';
 import { useGame } from '../state/GameContext';
 
 function PlayLoading() {
@@ -156,7 +157,7 @@ function PlayStage() {
                 onCompositionStart={() => setIsComposing(true)}
                 onCompositionEnd={() => setIsComposing(false)}
                 placeholder={currentQuestion.placeholder}
-                maxLength={18}
+                maxLength={ANSWER_LIMIT}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -165,7 +166,7 @@ function PlayStage() {
                 aria-describedby="answer-help"
               />
               <span className="answer-input__count" aria-hidden="true">
-                {value.length}/18
+                {value.length}/{ANSWER_LIMIT}
               </span>
             </div>
 
@@ -191,7 +192,7 @@ function PlayStage() {
         </form>
 
         <p className="play-footnote">
-          答案越冷门，分数越高 <span>·</span> 每题 0—100 分 <span>·</span> 预设稀有度估算
+          每题 0—100 分，按预设稀有度计分。答题文字和得分会匿名保存，用于扩充题库和生成得分分布，请勿填写个人信息。
         </p>
       </main>
     </div>

@@ -12,9 +12,11 @@ import { getShanghaiDate } from '../lib/date';
 import {
   evaluateAnswer,
   summarizeGame,
+  TIERS,
   type GameResultEntry,
   type GameSummary,
 } from '../lib/scoring';
+import { createRound, flushRounds, isRoundIdentity, queueRound, type RoundIdentity } from '../lib/roundSync';
 
 export type GamePhase = 'idle' | 'playing' | 'feedback' | 'finished';
 
@@ -24,6 +26,7 @@ interface GameState {
   entries: GameResultEntry[];
   questionStartedAt: number | null;
   finished: boolean;
+  round?: RoundIdentity;
 }
 
 interface GameContextValue {
@@ -59,10 +62,14 @@ function isValidStoredEntry(value: unknown): value is GameResultEntry {
   return (
     typeof entry.questionId === 'string' &&
     typeof entry.answer === 'string' &&
-    typeof entry.secondsUsed === 'number' &&
+    Number.isFinite(entry.secondsUsed) &&
     Boolean(entry.evaluation) &&
     typeof entry.evaluation?.valid === 'boolean' &&
-    typeof entry.evaluation?.score === 'number'
+    typeof entry.evaluation?.answer === 'string' &&
+    typeof entry.evaluation?.timedOut === 'boolean' &&
+    typeof entry.evaluation.score === 'number' &&
+    entry.evaluation.score >= 0 && entry.evaluation.score <= 100 &&
+    Object.hasOwn(TIERS, entry.evaluation.tier)
   );
 }
 
@@ -73,7 +80,8 @@ function loadInitialState(): GameState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<GameState>;
-    if (parsed.dayKey !== today) return fallback;
+    const yesterday = getShanghaiDate(new Date(Date.now() - 86_400_000)).dayKey;
+    if (parsed.dayKey !== today && (parsed.dayKey !== yesterday || parsed.finished)) return fallback;
     if (!Array.isArray(parsed.entries) || !parsed.entries.every(isValidStoredEntry)) return fallback;
 
     const entries = parsed.entries.slice(0, QUESTION_COUNT);
@@ -84,15 +92,17 @@ function loadInitialState(): GameState {
     const finished = Boolean(parsed.finished) && entries.length === QUESTION_COUNT;
     const questionStartedAt =
       !finished && entries.length < QUESTION_COUNT && typeof parsed.questionStartedAt === 'number'
+        && Number.isFinite(parsed.questionStartedAt)
         ? parsed.questionStartedAt
         : null;
 
     return {
-      dayKey: today,
+      dayKey: parsed.dayKey,
       currentIndex: finished ? QUESTION_COUNT : entries.length,
       entries,
       questionStartedAt,
       finished,
+      round: isRoundIdentity(parsed.round) ? parsed.round : undefined,
     };
   } catch {
     return fallback;
@@ -115,30 +125,53 @@ export function GameProvider({ children }: { children: ReactNode }) {
     } catch {
       // 本地存储不可用时，游戏仍然可以在当前页面内完成。
     }
+    if (state.round && state.entries.length) queueRound(state.round, state.dayKey, state.entries);
   }, [state]);
+
+  useEffect(() => {
+    const retry = () => void flushRounds();
+    const whenVisible = () => {
+      if (document.visibilityState === 'visible') retry();
+    };
+    retry();
+    const timer = window.setInterval(whenVisible, 15_000);
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', whenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', whenVisible);
+    };
+  }, []);
 
   const phase = getPhase(state);
 
   const startNewGame = useCallback(() => {
+    const dayKey = getShanghaiDate().dayKey;
     setState({
-      dayKey: getShanghaiDate().dayKey,
+      dayKey,
       currentIndex: 0,
       entries: [],
       questionStartedAt: Date.now(),
       finished: false,
+      round: createRound(dayKey),
     });
   }, []);
 
   const answerCurrent = useCallback(
     (raw: string, options: { timedOut?: boolean } = {}): void => {
+      const submittedAt = Date.now();
       setState((previous) => {
         if (previous.finished || previous.questionStartedAt === null) return previous;
         if (previous.entries.length >= QUESTION_COUNT) return previous;
 
         const question = DAILY_QUESTIONS[previous.entries.length];
-        const evaluation = evaluateAnswer(question, raw, { timedOut: options.timedOut });
-        const elapsedSeconds = Math.max(0, (Date.now() - previous.questionStartedAt) / 1000);
-        const secondsUsed = options.timedOut
+        const elapsedSeconds = Math.max(0, (submittedAt - previous.questionStartedAt) / 1000);
+        const timedOut = options.timedOut || elapsedSeconds >= question.timeLimit;
+        const answer = timedOut ? '' : raw.trim();
+        if (!timedOut && !answer) return previous;
+        const evaluation = evaluateAnswer(question, answer, { timedOut });
+        const secondsUsed = timedOut
           ? question.timeLimit
           : Math.max(1, Math.min(question.timeLimit, Math.round(elapsedSeconds)));
 
@@ -146,7 +179,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           ...previous.entries,
           {
             questionId: question.id,
-            answer: raw.trim(),
+            answer,
             evaluation,
             secondsUsed,
           },
@@ -164,15 +197,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
   );
 
   const goToNextQuestion = useCallback(() => {
+    const now = Date.now();
     setState((previous) => {
-      if (previous.finished) return previous;
+      if (getPhase(previous) !== 'feedback') return previous;
       if (previous.entries.length >= QUESTION_COUNT) {
         return { ...previous, currentIndex: QUESTION_COUNT, finished: true, questionStartedAt: null };
       }
       return {
         ...previous,
         currentIndex: previous.entries.length,
-        questionStartedAt: Date.now(),
+        questionStartedAt: now,
       };
     });
   }, []);
