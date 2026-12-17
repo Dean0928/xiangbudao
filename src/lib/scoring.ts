@@ -1,5 +1,5 @@
 import { LEXICAL_ALIASES } from '../data/lexicalAliases.ts';
-import { DAILY_QUESTIONS, TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
+import { TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
 
 export type TierKey = 'mythic' | 'rare' | 'fresh' | 'common' | 'crowd' | 'invalid';
 
@@ -376,8 +376,4 @@ export function formatDuration(totalSeconds: number): string {
   const minutes = Math.floor(safe / 60);
   const seconds = safe % 60;
   return `${minutes}分${String(seconds).padStart(2, '0')}秒`;
-}
-
-export function getDailyQuestion(index: number): Question {
-  return DAILY_QUESTIONS[index] ?? DAILY_QUESTIONS[DAILY_QUESTIONS.length - 1];
 }

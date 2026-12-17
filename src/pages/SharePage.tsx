@@ -20,7 +20,7 @@ import {
 import { Brand } from '../components/Brand';
 import { Mascot } from '../components/Mascot';
 import { TopBar } from '../components/TopBar';
-import { DAILY_QUESTIONS, SCORE_VERSION } from '../data/questions';
+import { SCORE_VERSION } from '../data/questions';
 import { dateForDayKey } from '../lib/date';
 import {
   formatDuration,
@@ -81,7 +81,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 export function SharePage() {
   const navigate = useNavigate();
-  const { phase, state, summary } = useGame();
+  const { phase, state, questions, summary } = useGame();
   const today = dateForDayKey(state.dayKey);
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -404,7 +404,7 @@ export function SharePage() {
                       })}
                     </div>
                     <div className="poster-chart__labels font-latin" aria-hidden="true">
-                      {DAILY_QUESTIONS.map((question) => (
+                      {questions.map((question) => (
                         <span key={question.id}>{question.index}</span>
                       ))}
                     </div>

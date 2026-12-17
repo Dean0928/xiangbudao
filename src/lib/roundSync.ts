@@ -1,4 +1,4 @@
-import { BANK_VERSION } from '../data/questions';
+import { defaultBankVersion, isBankVersion } from '../data/questions';
 import type { GameResultEntry } from './scoring';
 
 export interface RoundIdentity {
@@ -39,7 +39,7 @@ function makeId() {
 export function isRoundIdentity(value: unknown): value is RoundIdentity {
   if (!value || typeof value !== 'object') return false;
   const round = value as Partial<RoundIdentity>;
-  return round.version === BANK_VERSION && typeof round.playerId === 'string' && ID.test(round.playerId)
+  return isBankVersion(round.version) && typeof round.playerId === 'string' && ID.test(round.playerId)
     && typeof round.roundId === 'string' && ID.test(round.roundId);
 }
 
@@ -55,7 +55,7 @@ export function createRound(dayKey: string, priorPlayerId?: string): RoundIdenti
   } catch {
     // The current tab can still submit when storage is blocked.
   }
-  return { playerId, roundId: makeId(), version: BANK_VERSION };
+  return { playerId, roundId: makeId(), version: defaultBankVersion(dayKey) };
 }
 
 export function queueRound(round: RoundIdentity, dayKey: string, entries: GameResultEntry[]) {
@@ -139,8 +139,9 @@ export async function flushRounds() {
   }
 }
 
-export async function fetchPopulation(dayKey: string, playerId: string | undefined, signal: AbortSignal) {
-  const response = await fetch(`/api/population?date=${encodeURIComponent(dayKey)}`, {
+export async function fetchPopulation(dayKey: string, version: string, playerId: string | undefined, signal: AbortSignal) {
+  const query = new URLSearchParams({ date: dayKey, version });
+  const response = await fetch(`/api/population?${query}`, {
     headers: playerId ? { 'X-Player-Id': playerId } : {},
     signal,
   });

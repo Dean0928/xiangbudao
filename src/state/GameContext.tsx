@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { DAILY_QUESTIONS } from '../data/questions';
+import { LEGACY_BANK_VERSION, questionsForDay, type Question } from '../data/questions';
 import { getShanghaiDate } from '../lib/date';
 import {
   evaluateAnswer,
@@ -32,7 +32,8 @@ interface GameState {
 interface GameContextValue {
   state: GameState;
   phase: GamePhase;
-  currentQuestion: (typeof DAILY_QUESTIONS)[number];
+  questions: readonly Question[];
+  currentQuestion: Question;
   currentEntry: GameResultEntry | null;
   summary: GameSummary;
   startNewGame: () => void;
@@ -42,7 +43,6 @@ interface GameContextValue {
 }
 
 const STORAGE_KEY = 'xiangbudao:game:v1';
-const QUESTION_COUNT = DAILY_QUESTIONS.length;
 
 const GameContext = createContext<GameContextValue | null>(null);
 
@@ -81,28 +81,30 @@ function loadInitialState(): GameState {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<GameState>;
     const yesterday = getShanghaiDate(new Date(Date.now() - 86_400_000)).dayKey;
-    if (parsed.dayKey !== today && (parsed.dayKey !== yesterday || parsed.finished)) return fallback;
+    if (parsed.dayKey !== today && parsed.dayKey !== yesterday) return fallback;
     if (!Array.isArray(parsed.entries) || !parsed.entries.every(isValidStoredEntry)) return fallback;
 
-    const entries = parsed.entries.slice(0, QUESTION_COUNT);
+    const round = isRoundIdentity(parsed.round) ? parsed.round : undefined;
+    const questions = questionsForDay(parsed.dayKey, round?.version ?? LEGACY_BANK_VERSION);
+    const entries = parsed.entries.slice(0, questions.length);
     for (let index = 0; index < entries.length; index += 1) {
-      if (entries[index].questionId !== DAILY_QUESTIONS[index].id) return fallback;
+      if (entries[index].questionId !== questions[index].id) return fallback;
     }
 
-    const finished = Boolean(parsed.finished) && entries.length === QUESTION_COUNT;
+    const finished = Boolean(parsed.finished) && entries.length === questions.length;
     const questionStartedAt =
-      !finished && entries.length < QUESTION_COUNT && typeof parsed.questionStartedAt === 'number'
+      !finished && entries.length < questions.length && typeof parsed.questionStartedAt === 'number'
         && Number.isFinite(parsed.questionStartedAt)
         ? parsed.questionStartedAt
         : null;
 
     return {
       dayKey: parsed.dayKey,
-      currentIndex: finished ? QUESTION_COUNT : entries.length,
+      currentIndex: finished ? questions.length : entries.length,
       entries,
       questionStartedAt,
       finished,
-      round: isRoundIdentity(parsed.round) ? parsed.round : undefined,
+      round,
     };
   } catch {
     return fallback;
@@ -163,9 +165,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const submittedAt = Date.now();
       setState((previous) => {
         if (previous.finished || previous.questionStartedAt === null) return previous;
-        if (previous.entries.length >= QUESTION_COUNT) return previous;
+        const questions = questionsForDay(previous.dayKey, previous.round?.version ?? LEGACY_BANK_VERSION);
+        if (previous.entries.length >= questions.length) return previous;
 
-        const question = DAILY_QUESTIONS[previous.entries.length];
+        const question = questions[previous.entries.length];
         const elapsedSeconds = Math.max(0, (submittedAt - previous.questionStartedAt) / 1000);
         const timedOut = options.timedOut || elapsedSeconds >= question.timeLimit;
         const answer = timedOut ? '' : raw.trim();
@@ -200,8 +203,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const now = Date.now();
     setState((previous) => {
       if (getPhase(previous) !== 'feedback') return previous;
-      if (previous.entries.length >= QUESTION_COUNT) {
-        return { ...previous, currentIndex: QUESTION_COUNT, finished: true, questionStartedAt: null };
+      const questions = questionsForDay(previous.dayKey, previous.round?.version ?? LEGACY_BANK_VERSION);
+      if (previous.entries.length >= questions.length) {
+        return { ...previous, currentIndex: questions.length, finished: true, questionStartedAt: null };
       }
       return {
         ...previous,
@@ -215,7 +219,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setState(createIdleState(getShanghaiDate().dayKey));
   }, []);
 
-  const currentQuestion = DAILY_QUESTIONS[Math.min(state.currentIndex, QUESTION_COUNT - 1)];
+  const questions = questionsForDay(state.dayKey, state.round?.version ?? LEGACY_BANK_VERSION);
+  const currentQuestion = questions[Math.min(state.currentIndex, questions.length - 1)];
   const currentEntry = state.entries.length ? state.entries[state.entries.length - 1] : null;
   const summary = useMemo(() => summarizeGame(state.entries), [state.entries]);
 
@@ -223,6 +228,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       phase,
+      questions,
       currentQuestion,
       currentEntry,
       summary,
@@ -234,6 +240,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [
       state,
       phase,
+      questions,
       currentQuestion,
       currentEntry,
       summary,

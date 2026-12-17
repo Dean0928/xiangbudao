@@ -23,7 +23,7 @@ function PlayLoading() {
 }
 
 function PlayStage() {
-  const { state, currentQuestion, answerCurrent } = useGame();
+  const { state, questions, currentQuestion, answerCurrent } = useGame();
   const [value, setValue] = useState('');
   const [isComposing, setIsComposing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,6 +89,7 @@ function PlayStage() {
       <header className="play-topbar container">
         <Brand compact />
         <ProgressRail
+          questions={questions}
           entries={state.entries}
           currentIndex={state.currentIndex}
           className="play-topbar__rail"

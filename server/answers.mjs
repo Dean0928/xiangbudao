@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ANSWER_LIMIT, BANK_VERSION, DAILY_QUESTIONS } from '../src/data/questions.ts';
+import { ANSWER_LIMIT, LEGACY_BANK_VERSION, defaultBankVersion, isBankVersion, questionsForDay } from '../src/data/questions.ts';
 import { getShanghaiDate } from '../src/lib/date.ts';
 import { evaluateAnswer } from '../src/lib/scoring.ts';
 
@@ -25,23 +25,27 @@ function dayIsValid(value) {
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
-function answerPostIsValid(value) {
-  if (!value || typeof value !== 'object') return false;
+function questionsForPost(value) {
+  if (!value || typeof value !== 'object') return null;
   const { dayKey, version, playerId, roundId, answers } = value;
-  if (version !== BANK_VERSION || !dayIsValid(dayKey)) return false;
+  if (!dayIsValid(dayKey) || !isBankVersion(version)) return null;
+  if (version !== LEGACY_BANK_VERSION && version !== defaultBankVersion(dayKey)) return null;
   const today = getShanghaiDate().dayKey;
   const earliest = getShanghaiDate(new Date(Date.now() - RETRY_DAYS * 86_400_000)).dayKey;
-  if (dayKey > today || dayKey < earliest) return false;
+  if (dayKey > today || dayKey < earliest) return null;
   if (typeof playerId !== 'string' || !ID.test(playerId) || typeof roundId !== 'string' || !ID.test(roundId)) {
-    return false;
+    return null;
   }
-  return Array.isArray(answers) && answers.length >= 1 && answers.length <= DAILY_QUESTIONS.length
+
+  const questions = questionsForDay(dayKey, version);
+  const valid = Array.isArray(answers) && answers.length >= 1 && answers.length <= questions.length
     && answers.every((entry, index) => entry
-      && entry.questionId === DAILY_QUESTIONS[index].id
+      && entry.questionId === questions[index].id
       && typeof entry.answer === 'string'
       && entry.answer.length <= ANSWER_LIMIT
       && typeof entry.timedOut === 'boolean'
       && (entry.timedOut ? !entry.answer : Boolean(entry.answer.trim())));
+  return valid ? questions : null;
 }
 
 async function readJson(req) {
@@ -137,7 +141,7 @@ function openStore(path) {
   `);
   const completeRound = db.prepare('UPDATE rounds SET total = ?, is_baseline = ? WHERE id = ?');
 
-  function saveRound({ roundId, dayKey, version, playerId, answers }) {
+  function saveRound({ roundId, dayKey, version, playerId, answers }, questions) {
     db.exec('BEGIN IMMEDIATE');
     try {
       const round = selectRound.get(roundId);
@@ -148,12 +152,12 @@ function openStore(path) {
       const now = new Date().toISOString();
       for (const [index, entry] of answers.entries()) {
         const answer = entry.answer.trim();
-        const evaluation = evaluateAnswer(DAILY_QUESTIONS[index], answer, { timedOut: entry.timedOut });
+        const evaluation = evaluateAnswer(questions[index], answer, { timedOut: entry.timedOut });
         insertAnswer.run(roundId, entry.questionId, answer, evaluation.matchedLabel ?? null, evaluation.score,
           Number(entry.timedOut), now);
       }
       const { count, total } = sumRound.get(roundId);
-      if (round?.total == null && count === DAILY_QUESTIONS.length) {
+      if (round?.total == null && count === questions.length) {
         const first = !priorRound.get(dayKey, version, playerId);
         completeRound.run(total, Number(first), roundId);
       }
@@ -187,10 +191,10 @@ function openStore(path) {
   `);
   const markDelivered = db.prepare('UPDATE answers SET delivered = 1 WHERE round_id = ? AND question_id = ?');
 
-  function getPopulation(dayKey, playerId) {
-    const total = totalHistogram.all(dayKey, BANK_VERSION, playerId);
+  function getPopulation(dayKey, version, playerId) {
+    const total = totalHistogram.all(dayKey, version, playerId);
     const byQuestion = {};
-    for (const { question_id, score, count } of questionHistograms.all(dayKey, BANK_VERSION, playerId)) {
+    for (const { question_id, score, count } of questionHistograms.all(dayKey, version, playerId)) {
       (byQuestion[question_id] ??= []).push({ score, count });
     }
     return { sampleSize: total.reduce((sum, { count }) => sum + count, 0), total, byQuestion };
@@ -269,8 +273,9 @@ export function createAnswerApi(env = process.env) {
 
       if (url.pathname === '/api/round') {
         const payload = await readJson(req);
-        if (!answerPostIsValid(payload)) return json(res, 400, { error: 'invalid_round' });
-        store.saveRound(payload);
+        const questions = questionsForPost(payload);
+        if (!questions) return json(res, 400, { error: 'invalid_round' });
+        store.saveRound(payload, questions);
         json(res, 200, { ok: true });
         void delivery?.deliver();
         return;
@@ -283,7 +288,9 @@ export function createAnswerApi(env = process.env) {
         if (typeof playerId !== 'string' || (playerId && !ID.test(playerId))) {
           return json(res, 400, { error: 'invalid_player' });
         }
-        return json(res, 200, store.getPopulation(dayKey, playerId));
+        const version = url.searchParams.get('version') ?? LEGACY_BANK_VERSION;
+        if (!isBankVersion(version)) return json(res, 400, { error: 'invalid_version' });
+        return json(res, 200, store.getPopulation(dayKey, version, playerId));
       }
 
       const rows = store.answerRows.all(dayKey);

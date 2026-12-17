@@ -1,9 +1,10 @@
 import type { CSSProperties } from 'react';
-import { DAILY_QUESTIONS } from '../data/questions';
+import type { Question } from '../data/questions';
 import { TIERS } from '../lib/scoring';
 import type { GameResultEntry } from '../lib/scoring';
 
 interface ProgressRailProps {
+  questions: readonly Question[];
   entries: GameResultEntry[];
   currentIndex: number;
   variant?: 'question' | 'feedback';
@@ -11,12 +12,13 @@ interface ProgressRailProps {
 }
 
 export function ProgressRail({
+  questions,
   entries,
   currentIndex,
   variant = 'question',
   className = '',
 }: ProgressRailProps) {
-  const total = DAILY_QUESTIONS.length;
+  const total = questions.length;
   return (
     <div
       className={`progress-rail progress-rail--${variant} ${className}`}
@@ -26,7 +28,7 @@ export function ProgressRail({
       aria-valuenow={Math.min(currentIndex + 1, total)}
       aria-label={`第 ${Math.min(currentIndex + 1, total)} 题，共 ${total} 题`}
     >
-      {DAILY_QUESTIONS.map((question, index) => {
+      {questions.map((question, index) => {
         const entry = entries[index];
         const isCurrent = index === currentIndex;
         const isDone = Boolean(entry);

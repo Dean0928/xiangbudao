@@ -1,3 +1,5 @@
+import { ROTATING_PACKS } from './rotatingPacks.ts';
+
 export interface AnswerEntry {
   label: string;
   pct: number;
@@ -29,11 +31,10 @@ const a = (label: string, pct: number, aliases: string[] = []): AnswerEntry => (
 });
 
 /**
- * 首发每日挑战题库（7 题）。
- * pct 为「预设稀有度」估算值：假设会有多少比例的玩家想到这个答案。
- * 接入真实答题统计后，这一层可以直接替换为服务端下发的实时分布。
+ * 首发七题。旧版的存档和补传继续使用这一套。
+ * pct 是答案稀有度的预设估算。
  */
-export const DAILY_QUESTIONS: Question[] = [
+const ORIGINAL_PACK: readonly Question[] = [
   {
     id: 'purple-food',
     index: 1,
@@ -708,7 +709,45 @@ export const DAILY_QUESTIONS: Question[] = [
   },
 ];
 
-export const TOTAL_SCORE = 700;
-export const BANK_VERSION = '2';
+const CHALLENGE_PACKS = [...ROTATING_PACKS, ORIGINAL_PACK];
+const ROTATION_START = '2026-12-17';
+const ROTATION_EPOCH = Date.parse(ROTATION_START);
+const DAY_MS = 86_400_000;
+
+export const BANK_VERSION = '3';
+export const LEGACY_BANK_VERSION = '2';
+export const QUESTIONS_PER_CHALLENGE = ORIGINAL_PACK.length;
+export const TOTAL_SCORE = QUESTIONS_PER_CHALLENGE * 100;
+export const QUESTION_BANK = CHALLENGE_PACKS.flat();
+
+const [first, second, third, fourth] = CHALLENGE_PACKS;
+// Alternating between disjoint pools prevents overlap across consecutive dates.
+const pools = [[...first, ...third], [...second, ...fourth]];
+const calendar = Array.from({ length: QUESTIONS_PER_CHALLENGE }, (_, shift) =>
+  CHALLENGE_PACKS.map((_, dayInBlock) => {
+    const pool = pools[dayInBlock % 2];
+    const start = shift + Math.floor(dayInBlock / 2) * QUESTIONS_PER_CHALLENGE;
+    return Array.from({ length: QUESTIONS_PER_CHALLENGE }, (_, index) => ({
+      ...pool[(start + index) % pool.length],
+      index: index + 1,
+    }));
+  }),
+).flat();
+
+export function defaultBankVersion(dayKey: string): string {
+  return dayKey < ROTATION_START ? LEGACY_BANK_VERSION : BANK_VERSION;
+}
+
+export function isBankVersion(version: unknown): version is string {
+  return version === LEGACY_BANK_VERSION || version === BANK_VERSION;
+}
+
+// A YYYY-MM-DD key already denotes a Shanghai calendar date. Subtracting UTC
+// representations of two keys keeps selection independent of device timezone.
+export function questionsForDay(dayKey: string, version = defaultBankVersion(dayKey)): readonly Question[] {
+  if (version === LEGACY_BANK_VERSION) return ORIGINAL_PACK;
+  const dayOffset = (Date.parse(dayKey) - ROTATION_EPOCH) / DAY_MS;
+  return calendar[((dayOffset % calendar.length) + calendar.length) % calendar.length];
+}
 export const ANSWER_LIMIT = 18;
 export const SCORE_VERSION = 'v1 · 预设稀有度';

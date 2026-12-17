@@ -6,10 +6,8 @@ import { Confetti } from '../components/Confetti';
 import { CountUp } from '../components/CountUp';
 import { Mascot } from '../components/Mascot';
 import { ProgressRail } from '../components/ProgressRail';
-import { DAILY_QUESTIONS } from '../data/questions';
 import {
   formatPct,
-  getDailyQuestion,
   getExampleAnswers,
   TIERS,
   tierFromPct,
@@ -20,7 +18,7 @@ const METER_MAX = 30;
 
 export function FeedbackPage() {
   const navigate = useNavigate();
-  const { phase, state, currentEntry, goToNextQuestion } = useGame();
+  const { phase, state, questions, currentEntry, goToNextQuestion } = useGame();
 
   useEffect(() => {
     if (phase === 'idle') navigate('/', { replace: true });
@@ -37,11 +35,11 @@ export function FeedbackPage() {
   }
 
   const answeredCount = state.entries.length;
-  const question = getDailyQuestion(answeredCount - 1);
+  const question = questions[answeredCount - 1];
   const evaluation = currentEntry.evaluation;
   const tier = TIERS[evaluation.tier];
   const valid = evaluation.valid;
-  const isLast = answeredCount >= DAILY_QUESTIONS.length;
+  const isLast = answeredCount >= questions.length;
   const examples = getExampleAnswers(question, valid ? evaluation.matchedLabel : undefined, 3);
   const maxExamplePct = Math.max(...examples.map((item) => item.pct), 1);
   const markerPercent = valid && evaluation.pct !== undefined
@@ -81,13 +79,14 @@ export function FeedbackPage() {
       <header className="feedback-topbar container">
         <Brand compact />
         <ProgressRail
+          questions={questions}
           entries={state.entries}
           currentIndex={Math.max(0, answeredCount - 1)}
           variant="feedback"
           className="feedback-topbar__rail"
         />
         <span className="feedback-topbar__step font-latin">
-          {String(answeredCount).padStart(2, '0')} / {String(DAILY_QUESTIONS.length).padStart(2, '0')}
+          {String(answeredCount).padStart(2, '0')} / {String(questions.length).padStart(2, '0')}
         </span>
       </header>
 
@@ -156,7 +155,7 @@ export function FeedbackPage() {
               <span className="feedback-card__remaining">
                 用时 {Math.max(1, currentEntry.secondsUsed)} 秒
                 <span>·</span>
-                {isLast ? '7 题全部完成' : `还剩 ${DAILY_QUESTIONS.length - answeredCount} 题`}
+                {isLast ? '7 题全部完成' : `还剩 ${questions.length - answeredCount} 题`}
               </span>
             </div>
           </section>

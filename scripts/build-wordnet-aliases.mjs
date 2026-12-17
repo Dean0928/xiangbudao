@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DAILY_QUESTIONS } from '../src/data/questions.ts';
+import { QUESTION_BANK } from '../src/data/questions.ts';
 
 // OMW Chinese Open Wordnet, pinned at 406bf83b3c507a3d1f26e88252d5d66893fd36bf.
 // Each word below was reviewed against the actual question and its specific WordNet sense.
@@ -51,7 +51,7 @@ for (const line of readFileSync(source, 'utf8').split(/\r?\n/)) {
 }
 
 const aliases = {};
-for (const question of DAILY_QUESTIONS) {
+for (const question of QUESTION_BANK) {
   const words = {};
   for (const { label, aliases: existing = [] } of question.answers) {
     const review = approved[question.id]?.[label];

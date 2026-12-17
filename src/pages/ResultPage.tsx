@@ -10,14 +10,14 @@ import {
 import { Confetti } from '../components/Confetti';
 import { FlightChart } from '../components/FlightChart';
 import { TopBar } from '../components/TopBar';
-import { DAILY_QUESTIONS } from '../data/questions';
+import { LEGACY_BANK_VERSION } from '../data/questions';
 import { dateForDayKey } from '../lib/date';
 import { formatDuration, formatPct, TIERS } from '../lib/scoring';
 import { useGame } from '../state/GameContext';
 
 export function ResultPage() {
   const navigate = useNavigate();
-  const { phase, state, summary, startNewGame } = useGame();
+  const { phase, state, questions, summary, startNewGame } = useGame();
   const today = dateForDayKey(state.dayKey);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function ResultPage() {
   const persona = summary.persona;
   const rarest = summary.rarest;
   const rarestIndex = rarest ? state.entries.findIndex((entry) => entry === rarest) : -1;
-  const rarestQuestion = rarestIndex >= 0 ? DAILY_QUESTIONS[rarestIndex] : null;
+  const rarestQuestion = rarestIndex >= 0 ? questions[rarestIndex] : null;
   const showConfetti = summary.total >= 500 && summary.validCount > 0;
   const heroStyle = { '--persona-color': persona.color, '--persona-soft': persona.soft } as CSSProperties;
 
@@ -63,6 +63,8 @@ export function ResultPage() {
         <FlightChart
           key={state.dayKey}
           dayKey={state.dayKey}
+          version={state.round?.version ?? LEGACY_BANK_VERSION}
+          questions={questions}
           playerId={state.round?.playerId}
           total={summary.total}
           entries={state.entries}
@@ -96,7 +98,7 @@ export function ResultPage() {
 
             <div className="report-rows">
               {state.entries.map((entry, index) => {
-                const question = DAILY_QUESTIONS[index];
+                const question = questions[index];
                 const evaluation = entry.evaluation;
                 const tier = TIERS[evaluation.tier];
                 const isRarest = rarestIndex === index;
