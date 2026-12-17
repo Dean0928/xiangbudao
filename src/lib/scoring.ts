@@ -164,7 +164,7 @@ for (const row of KNOWLEDGE_ALIASES) {
   KNOWLEDGE_BY_QUESTION.set(row.question, group);
 }
 
-function compactConcept(value: string): string {
+export function compactConcept(value: string): string {
   return value.normalize('NFKC').normalize('NFD').replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}°]/gu, '');
 }
@@ -211,6 +211,10 @@ function conceptsFor(question: Question): Map<string, ConceptLookup> {
   }
   for (const [form, labels] of Object.entries(AMBIGUOUS_ALIASES[question.id] ?? {})) {
     result.set(keyOf(form), [...labels]);
+  }
+  for (const { form, labels } of question.ambiguousForms ?? []) {
+    const key = keyOf(form);
+    if (!canonical.has(key)) result.set(key, labels);
   }
   conceptIndexes.set(question, result);
   return result;

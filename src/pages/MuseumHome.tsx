@@ -3,25 +3,25 @@ import { ArrowRight } from '../components/Icons';
 import { TopBar } from '../components/TopBar';
 import { getShanghaiDate } from '../lib/date';
 import { useGame } from '../state/GameContext';
-import { defaultBankVersion } from '../data/questions';
+import { defaultBankVersion, publishedBankVersion } from '../data/questions';
 import { useChallengeDay } from './HomePage';
 
 export function MuseumHome() {
-  const { state, phase, routes, startNewGame } = useGame();
+  const { state, phase, routes, startNewGame, starting } = useGame();
   const navigate = useNavigate();
   const today = useChallengeDay();
-  const isCurrent = (date: string) => state.dayKey === date && state.round?.version === defaultBankVersion(date, 'museum');
+  const isCurrent = (date: string) => state.dayKey === date &&
+    [defaultBankVersion(date, 'museum'), publishedBankVersion('museum')].includes(state.round?.version ?? '');
   const current = isCurrent(today.dayKey);
   const resumePath = phase === 'feedback' ? routes.feedback : phase === 'finished' ? routes.result : routes.play;
   const action = current && phase === 'finished' ? '查看今日成绩' : current && phase !== 'idle' ? '继续挑战' : '开始今日挑战';
 
-  function begin() {
+  async function begin() {
     if (phase !== 'idle' && isCurrent(getShanghaiDate().dayKey)) {
       navigate(resumePath);
       return;
     }
-    startNewGame();
-    navigate(routes.play);
+    if (await startNewGame()) navigate(routes.play);
   }
 
   return (
@@ -36,7 +36,7 @@ export function MuseumHome() {
             <h1 id="museum-title">万万想不到</h1>
             <p className="museum-intro__description">科学、人类学、哲学和历史。每天七题，每题写一个你想得出的答案。答得越少见，分越高。</p>
             <div className="museum-intro__actions">
-              <button type="button" className="btn btn--lg btn--primary" onClick={begin}>{action}<ArrowRight size={19} /></button>
+              <button type="button" className="btn btn--lg btn--primary" onClick={begin} disabled={starting}>{action}<ArrowRight size={19} /></button>
               {!current && phase !== 'idle' && <Link className="museum-back" to={resumePath}>{phase === 'finished' ? '查看上一局成绩' : '继续上一局'}</Link>}
             </div>
           </div>

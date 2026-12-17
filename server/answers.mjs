@@ -1,9 +1,10 @@
 import { createQuestionDrafts, QuestionDraftError } from './question-drafts.mjs';
+import { createPublishedBank } from './published-questions.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { FIRST_MUSEUM_BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, bankWasAvailable, isBankVersion, questionsForDay } from '../src/data/questions.ts';
+import { FIRST_MUSEUM_BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, bankWasAvailable, defaultBankVersion, isBankVersion, isPublishedBank, modeForBank, publishedBankVersion, questionsForDay } from '../src/data/questions.ts';
 import { getShanghaiDate } from '../src/lib/date.ts';
 import { evaluateAnswer } from '../src/lib/scoring.ts';
 
@@ -27,7 +28,7 @@ function dayIsValid(value) {
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
-function questionsForPost(value) {
+function questionsForPost(value, published) {
   if (!value || typeof value !== 'object') return null;
   const { dayKey, version, playerId, roundId, answers } = value;
   if (!dayIsValid(dayKey) || !isBankVersion(version)) return null;
@@ -39,7 +40,9 @@ function questionsForPost(value) {
     return null;
   }
 
-  const questions = questionsForDay(dayKey, version);
+  const questions = isPublishedBank(version) ? published.forDay(dayKey, modeForBank(version))?.questions
+    : questionsForDay(dayKey, version);
+  if (!questions) return null;
   const valid = Array.isArray(answers) && answers.length >= 1 && answers.length <= questions.length
     && answers.every((entry, index) => entry
       && entry.questionId === questions[index].id
@@ -195,14 +198,14 @@ function openStore(path) {
     SELECT r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
            a.timed_out, a.received_at, r.bank_version, a.entity_id, a.resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?)) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?, ?)) = (? = 'museum'))
     ORDER BY a.received_at
   `);
   const reviewRows = db.prepare(`
     SELECT r.day_key AS date, a.question_id AS question, a.answer, COUNT(*) AS count, r.bank_version,
            COALESCE(a.resolution, 'unlisted') AS resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?)) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?, ?)) = (? = 'museum'))
       AND a.timed_out = 0 AND a.accepted_as IS NULL AND a.answer != ''
       AND COALESCE(a.resolution, 'unlisted') IN ('unlisted', 'ambiguous')
     GROUP BY a.question_id, a.answer, r.bank_version, a.resolution
@@ -279,17 +282,20 @@ export function createAnswerApi(env = process.env) {
   const dbPath = env.XIANGBUDAO_DB_PATH || (directory && join(directory, 'answers.sqlite'));
   const store = dbPath ? openStore(dbPath) : null;
   const delivery = store ? createDelivery(store, env.ANSWER_WEBHOOK_URL, env.ANSWER_WEBHOOK_TOKEN) : null;
-  const generateDrafts = createQuestionDrafts(env);
+  const published = store ? createPublishedBank(store.db) : null;
+  const generateDrafts = createQuestionDrafts(env, published ?? undefined);
 
   async function handle(req, res, url) {
     try {
       const expectedMethod = {
+        '/api/challenge': 'GET',
         '/api/round': 'POST',
         '/api/population': 'GET',
         '/api/owner/access': 'GET',
         '/api/owner/answers.csv': 'GET',
         '/api/owner/review.csv': 'GET',
         '/api/owner/question-drafts': 'POST',
+        '/api/owner/questions': 'POST',
       }[url.pathname];
       if (!expectedMethod) return json(res, 404, { error: 'not_found' });
       if (req.method !== expectedMethod) {
@@ -305,11 +311,31 @@ export function createAnswerApi(env = process.env) {
         const drafts = await generateDrafts(await readJson(req));
         return json(res, 200, drafts);
       }
+      if (url.pathname === '/api/challenge') {
+        const today = getShanghaiDate().dayKey;
+        const dayKey = url.searchParams.get('date') ?? today;
+        const mode = url.searchParams.get('mode') ?? 'classic';
+        if (!dayIsValid(dayKey) || dayKey > today) return json(res, 400, { error: 'invalid_date' });
+        if (!['classic', 'museum'].includes(mode)) return json(res, 400, { error: 'invalid_mode' });
+        const challenge = published?.forDay(dayKey, mode);
+        return json(res, 200, challenge ?? { version: defaultBankVersion(dayKey, mode) });
+      }
       if (!store) return json(res, 503, { error: 'answer_store_unavailable' });
+      if (url.pathname === '/api/owner/questions') {
+        const body = await readJson(req);
+        if (typeof body?.requestId !== 'string' || !ID.test(body.requestId)) {
+          return json(res, 400, { error: 'invalid_draft_request' });
+        }
+        const spec = JSON.stringify([body.mode, body.count, body.topic ?? '']);
+        const existing = published.receipt(body.requestId, spec);
+        if (existing) return json(res, 200, existing);
+        const drafts = await generateDrafts(body);
+        return json(res, 200, published.publish(body.requestId, spec, drafts));
+      }
 
       if (url.pathname === '/api/round') {
         const payload = await readJson(req);
-        const questions = questionsForPost(payload);
+        const questions = questionsForPost(payload, published);
         if (!questions) return json(res, 400, { error: 'invalid_round' });
         store.saveRound(payload, questions);
         json(res, 200, { ok: true });
@@ -333,7 +359,8 @@ export function createAnswerApi(env = process.env) {
       if (!['', 'classic', 'museum'].includes(mode)) return json(res, 400, { error: 'invalid_mode' });
       const review = url.pathname === '/api/owner/review.csv';
       const columns = review ? REVIEW_COLUMNS : COLUMNS;
-      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode, FIRST_MUSEUM_BANK_VERSION, MUSEUM_BANK_VERSION, mode);
+      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode,
+        FIRST_MUSEUM_BANK_VERSION, MUSEUM_BANK_VERSION, publishedBankVersion('museum'), mode);
       const csv = [columns.join(','), ...rows.map((row) => columns.map((key) => csvField(row[key])).join(','))];
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',
