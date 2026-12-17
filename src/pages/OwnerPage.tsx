@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { QuestionDraftPanel } from '../components/QuestionDraftPanel';
 import { TopBar } from '../components/TopBar';
 import { getShanghaiDate } from '../lib/date';
 
@@ -74,6 +75,7 @@ export function OwnerPage() {
             <p role="status">{message}</p>
           </form>
         </section>
+        <QuestionDraftPanel token={token} />
       </main>
     </div>
   );

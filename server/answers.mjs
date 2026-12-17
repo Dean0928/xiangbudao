@@ -1,3 +1,4 @@
+import { createQuestionDrafts, QuestionDraftError } from './question-drafts.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -278,6 +279,7 @@ export function createAnswerApi(env = process.env) {
   const dbPath = env.XIANGBUDAO_DB_PATH || (directory && join(directory, 'answers.sqlite'));
   const store = dbPath ? openStore(dbPath) : null;
   const delivery = store ? createDelivery(store, env.ANSWER_WEBHOOK_URL, env.ANSWER_WEBHOOK_TOKEN) : null;
+  const generateDrafts = createQuestionDrafts(env);
 
   async function handle(req, res, url) {
     try {
@@ -286,6 +288,7 @@ export function createAnswerApi(env = process.env) {
         '/api/population': 'GET',
         '/api/owner/answers.csv': 'GET',
         '/api/owner/review.csv': 'GET',
+        '/api/owner/question-drafts': 'POST',
       }[url.pathname];
       if (!expectedMethod) return json(res, 404, { error: 'not_found' });
       if (req.method !== expectedMethod) {
@@ -293,6 +296,10 @@ export function createAnswerApi(env = process.env) {
       }
       if (url.pathname.startsWith('/api/owner/') && !isAuthorized(req, env.ADMIN_ANSWERS_TOKEN)) {
         return json(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+      }
+      if (url.pathname === '/api/owner/question-drafts') {
+        const drafts = await generateDrafts(await readJson(req));
+        return json(res, 200, drafts);
       }
       if (!store) return json(res, 503, { error: 'answer_store_unavailable' });
 
@@ -333,7 +340,9 @@ export function createAnswerApi(env = process.env) {
       res.end(`\uFEFF${csv.join('\r\n')}\r\n`);
     } catch (error) {
       if (res.writableEnded || res.destroyed) return;
-      if (error instanceof RequestError) return json(res, error.status, { error: error.message });
+      if (error instanceof RequestError || error instanceof QuestionDraftError) {
+        return json(res, error.status, { error: error.message });
+      }
       console.error('[xiangbudao] answer API request failed:', error?.code ?? error?.name);
       if (!res.headersSent) json(res, 500, { error: 'internal_error' });
       else res.end();

@@ -162,6 +162,16 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 
 ---
 
+## DeepSeek 站主扩题
+
+在同一个 Railway 服务的 Variables 安全设置 `DEEPSEEK_API_KEY`。默认模型是 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。密钥由服务端使用。
+
+在 `/owner` 输入原有站主密钥后，可以为普通版、进阶版或两个模式同时生成候选。每个模式每次 1–3 道，可选填题材。请求只包含题材、模式、数量和已有题干。响应在服务端检查重复题干、字段和题数；冲突别名保留在审核提示里。生成结果可在页面展开并下载 JSON，经编辑核实后再进入发布排期。
+
+接口使用 DeepSeek 的 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [JSON Output](https://api-docs.deepseek.com/guides/json_mode/)。后台扩题需要站主鉴权，正常开局、判分和结算无需 DeepSeek。
+
+---
+
 ## 部署到 Railway（推荐）
 
 `Dockerfile` 使用 Node 24。Railway 命中根目录 Dockerfile 后负责构建和启动服务，`/healthz` 的 `answerStorage` 字段可以确认作答存储是否启用。

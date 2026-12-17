@@ -945,3 +945,43 @@ a:focus:not(:focus-visible) {
   margin: 0;
   color: #4c4862;
 }
+
+
+.owner-drafts {
+  max-width: 610px;
+}
+
+.owner-drafts h2 {
+  margin: 0 0 10px;
+}
+
+.owner-drafts form {
+  margin-top: 20px;
+}
+
+.owner-drafts__results {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.owner-drafts__results details {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.owner-drafts__results summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.owner-drafts__results ul {
+  margin: 10px 0;
+  padding-left: 22px;
+}
+
+.owner-drafts__results p {
+  margin-top: 7px;
+}
