@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ANSWER_LIMIT, LEGACY_BANK_VERSION, defaultBankVersion, isBankVersion, questionsForDay } from '../src/data/questions.ts';
+import { BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, defaultBankVersion, isBankVersion, questionsForDay } from '../src/data/questions.ts';
 import { getShanghaiDate } from '../src/lib/date.ts';
 import { evaluateAnswer } from '../src/lib/scoring.ts';
 
@@ -10,7 +10,8 @@ const ID = /^[a-f0-9]{32}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 8192;
 const RETRY_DAYS = 7;
-const COLUMNS = ['date', 'question', 'answer', 'accepted_as', 'score', 'timed_out', 'received_at', 'bank_version'];
+const COLUMNS = ['date', 'question', 'answer', 'accepted_as', 'score', 'timed_out', 'received_at', 'bank_version', 'entity_id', 'resolution'];
+const REVIEW_COLUMNS = ['date', 'question', 'answer', 'count', 'bank_version', 'resolution'];
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -29,7 +30,7 @@ function questionsForPost(value) {
   if (!value || typeof value !== 'object') return null;
   const { dayKey, version, playerId, roundId, answers } = value;
   if (!dayIsValid(dayKey) || !isBankVersion(version)) return null;
-  if (version !== LEGACY_BANK_VERSION && version !== defaultBankVersion(dayKey)) return null;
+  if (version === BANK_VERSION && defaultBankVersion(dayKey) !== BANK_VERSION) return null;
   const today = getShanghaiDate().dayKey;
   const earliest = getShanghaiDate(new Date(Date.now() - RETRY_DAYS * 86_400_000)).dayKey;
   if (dayKey > today || dayKey < earliest) return null;
@@ -42,7 +43,7 @@ function questionsForPost(value) {
     && answers.every((entry, index) => entry
       && entry.questionId === questions[index].id
       && typeof entry.answer === 'string'
-      && entry.answer.length <= ANSWER_LIMIT
+      && entry.answer.length <= answerLimitForBank(version)
       && typeof entry.timedOut === 'boolean'
       && (entry.timedOut ? !entry.answer : Boolean(entry.answer.trim())));
   return valid ? questions : null;
@@ -129,11 +130,22 @@ function openStore(path) {
     CREATE INDEX IF NOT EXISTS answers_delivery ON answers (delivered, received_at);
   `);
 
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = new Set(db.prepare('PRAGMA table_info(answers)').all().map(({ name }) => name));
+    if (!columns.has('entity_id')) db.exec('ALTER TABLE answers ADD COLUMN entity_id TEXT');
+    if (!columns.has('resolution')) db.exec('ALTER TABLE answers ADD COLUMN resolution TEXT');
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
   const selectRound = db.prepare('SELECT * FROM rounds WHERE id = ?');
   const insertRound = db.prepare('INSERT INTO rounds (id, day_key, bank_version, player_id) VALUES (?, ?, ?, ?)');
   const insertAnswer = db.prepare(`
-    INSERT INTO answers (round_id, question_id, answer, accepted_as, score, timed_out, received_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (round_id, question_id) DO NOTHING
+    INSERT INTO answers (round_id, question_id, answer, accepted_as, score, timed_out, received_at, entity_id, resolution)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (round_id, question_id) DO NOTHING
   `);
   const sumRound = db.prepare('SELECT COUNT(*) AS count, SUM(score) AS total FROM answers WHERE round_id = ?');
   const priorRound = db.prepare(`
@@ -152,9 +164,9 @@ function openStore(path) {
       const now = new Date().toISOString();
       for (const [index, entry] of answers.entries()) {
         const answer = entry.answer.trim();
-        const evaluation = evaluateAnswer(questions[index], answer, { timedOut: entry.timedOut });
+        const evaluation = evaluateAnswer(questions[index], answer, { timedOut: entry.timedOut, version });
         insertAnswer.run(roundId, entry.questionId, answer, evaluation.matchedLabel ?? null, evaluation.score,
-          Number(entry.timedOut), now);
+          Number(entry.timedOut), now, evaluation.matchedEntityId ?? null, evaluation.resolution ?? null);
       }
       const { count, total } = sumRound.get(roundId);
       if (round?.total == null && count === questions.length) {
@@ -180,12 +192,24 @@ function openStore(path) {
   `);
   const answerRows = db.prepare(`
     SELECT r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
-           a.timed_out, a.received_at, r.bank_version
-    FROM rounds r JOIN answers a ON a.round_id = r.id WHERE r.day_key = ? ORDER BY a.received_at
+           a.timed_out, a.received_at, r.bank_version, a.entity_id, a.resolution
+    FROM rounds r JOIN answers a ON a.round_id = r.id
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version = ?) = (? = 'museum'))
+    ORDER BY a.received_at
+  `);
+  const reviewRows = db.prepare(`
+    SELECT r.day_key AS date, a.question_id AS question, a.answer, COUNT(*) AS count, r.bank_version,
+           COALESCE(a.resolution, 'unlisted') AS resolution
+    FROM rounds r JOIN answers a ON a.round_id = r.id
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version = ?) = (? = 'museum'))
+      AND a.timed_out = 0 AND a.accepted_as IS NULL AND a.answer != ''
+      AND COALESCE(a.resolution, 'unlisted') IN ('unlisted', 'ambiguous')
+    GROUP BY a.question_id, a.answer, r.bank_version, a.resolution
+    ORDER BY count DESC, question, a.answer
   `);
   const deliveryRows = db.prepare(`
     SELECT a.round_id, r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
-           a.timed_out, a.received_at, r.bank_version
+           a.timed_out, a.received_at, r.bank_version, a.entity_id, a.resolution
     FROM answers a JOIN rounds r ON r.id = a.round_id
     WHERE a.delivered = 0 ORDER BY a.received_at LIMIT 100
   `);
@@ -200,7 +224,7 @@ function openStore(path) {
     return { sampleSize: total.reduce((sum, { count }) => sum + count, 0), total, byQuestion };
   }
 
-  return { db, saveRound, getPopulation, answerRows, deliveryRows, markDelivered };
+  return { db, saveRound, getPopulation, answerRows, reviewRows, deliveryRows, markDelivered };
 }
 
 function createDelivery(store, url, token) {
@@ -261,12 +285,13 @@ export function createAnswerApi(env = process.env) {
         '/api/round': 'POST',
         '/api/population': 'GET',
         '/api/owner/answers.csv': 'GET',
+        '/api/owner/review.csv': 'GET',
       }[url.pathname];
       if (!expectedMethod) return json(res, 404, { error: 'not_found' });
       if (req.method !== expectedMethod) {
         return json(res, 405, { error: 'method_not_allowed' }, { Allow: expectedMethod });
       }
-      if (url.pathname === '/api/owner/answers.csv' && !isAuthorized(req, env.ADMIN_ANSWERS_TOKEN)) {
+      if (url.pathname.startsWith('/api/owner/') && !isAuthorized(req, env.ADMIN_ANSWERS_TOKEN)) {
         return json(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
       }
       if (!store) return json(res, 503, { error: 'answer_store_unavailable' });
@@ -293,11 +318,15 @@ export function createAnswerApi(env = process.env) {
         return json(res, 200, store.getPopulation(dayKey, version, playerId));
       }
 
-      const rows = store.answerRows.all(dayKey);
-      const csv = [COLUMNS.join(','), ...rows.map((row) => COLUMNS.map((key) => csvField(row[key])).join(','))];
+      const mode = url.searchParams.get('mode') ?? '';
+      if (!['', 'classic', 'museum'].includes(mode)) return json(res, 400, { error: 'invalid_mode' });
+      const review = url.pathname === '/api/owner/review.csv';
+      const columns = review ? REVIEW_COLUMNS : COLUMNS;
+      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode, MUSEUM_BANK_VERSION, mode);
+      const csv = [columns.join(','), ...rows.map((row) => columns.map((key) => csvField(row[key])).join(','))];
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="xiangbudao-${dayKey}.csv"`,
+        'Content-Disposition': `attachment; filename="xiangbudao-${review ? 'review-' : ''}${dayKey}.csv"`,
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
       });

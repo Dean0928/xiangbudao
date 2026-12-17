@@ -17,14 +17,14 @@ import { useGame } from '../state/GameContext';
 
 export function ResultPage() {
   const navigate = useNavigate();
-  const { phase, state, questions, summary, startNewGame } = useGame();
+  const { phase, state, questions, summary, startNewGame, routes, mode } = useGame();
   const today = dateForDayKey(state.dayKey);
 
   useEffect(() => {
-    if (phase === 'idle') navigate('/', { replace: true });
-    else if (phase === 'playing') navigate('/play', { replace: true });
-    else if (phase === 'feedback') navigate('/feedback', { replace: true });
-  }, [phase, navigate]);
+    if (phase === 'idle') navigate(routes.home, { replace: true });
+    else if (phase === 'playing') navigate(routes.play, { replace: true });
+    else if (phase === 'feedback') navigate(routes.feedback, { replace: true });
+  }, [phase, navigate, routes]);
 
   if (phase !== 'finished') {
     return (
@@ -38,12 +38,12 @@ export function ResultPage() {
   const rarest = summary.rarest;
   const rarestIndex = rarest ? state.entries.findIndex((entry) => entry === rarest) : -1;
   const rarestQuestion = rarestIndex >= 0 ? questions[rarestIndex] : null;
-  const showConfetti = summary.total >= 500 && summary.validCount > 0;
+  const showConfetti = mode !== 'museum' && summary.total >= 500 && summary.validCount > 0;
   const heroStyle = { '--persona-color': persona.color, '--persona-soft': persona.soft } as CSSProperties;
 
   function replay() {
     startNewGame();
-    navigate('/play');
+    navigate(routes.play);
   }
 
   return (
@@ -54,7 +54,7 @@ export function ResultPage() {
         <span className="result-topbar__date">
           {today.dateLabel} · {today.weekdayLabel}
         </span>
-        <Link to="/" className="icon-btn icon-btn--plain result-topbar__home" aria-label="回到首页">
+        <Link to={routes.home} className="icon-btn icon-btn--plain result-topbar__home" aria-label="回到首页">
           <Home size={20} />
         </Link>
       </TopBar>
@@ -195,7 +195,7 @@ export function ResultPage() {
               <button
                 type="button"
                 className="btn btn--primary btn--lg result-actions__share"
-                onClick={() => navigate('/share')}
+                onClick={() => navigate(routes.share)}
               >
                 <Share size={20} />
                 生成分享卡片

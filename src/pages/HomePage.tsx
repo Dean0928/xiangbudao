@@ -52,10 +52,8 @@ const RULES = [
   },
 ];
 
-export function HomePage() {
-  const navigate = useNavigate();
+export function useChallengeDay() {
   const [dayKey, setDayKey] = useState(() => getShanghaiDate().dayKey);
-  const today = dateForDayKey(dayKey);
 
   useEffect(() => {
     const updateDay = () => setDayKey(getShanghaiDate().dayKey);
@@ -69,6 +67,13 @@ export function HomePage() {
       window.removeEventListener('focus', updateDay);
     };
   }, [dayKey]);
+  return dateForDayKey(dayKey);
+}
+
+export function HomePage() {
+  const navigate = useNavigate();
+  const today = useChallengeDay();
+  const { dayKey } = today;
   const { phase, startNewGame, state } = useGame();
   const { entries } = state;
 
@@ -94,6 +99,7 @@ export function HomePage() {
   return (
     <div className="home-page">
       <TopBar>
+        <Link to="/wanwan" className="topbar__link home-museum-link">万万想不到</Link>
         <a className="topbar__link" href="#how">
           怎么玩
         </a>
@@ -142,6 +148,8 @@ export function HomePage() {
                 先看看怎么玩
               </a>
             </div>
+
+            <Link className="hero__previous home-museum-link--mobile" to="/wanwan">试试进阶版「万万想不到」 <ArrowUpRight size={14} /></Link>
 
             {!current && phase !== 'idle' && (
               <Link className="hero__previous" to={roundPath}>
