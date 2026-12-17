@@ -162,13 +162,13 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 
 ---
 
-## DeepSeek 站主扩题
+## 站主扩题
 
-在同一个 Railway 服务的 Variables 安全设置 `DEEPSEEK_API_KEY`。默认模型是 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。密钥由服务端使用。
+在 Railway 服务的 Variables 设置 `DEEPSEEK_API_KEY`。服务端通过 [DeepSeek Chat Completions](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 调用 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。
 
-在 `/owner` 输入原有站主密钥后，可以为普通版、进阶版或两个模式同时生成候选。每个模式每次 1–3 道，可选填题材。请求只包含题材、模式、数量和已有题干。响应在服务端检查重复题干、字段和题数；冲突别名保留在审核提示里。生成结果可在页面展开并下载 JSON，经编辑核实后再进入发布排期。
+在 `/owner` 选择 **Authorised access** 并输入原有站主密钥，即可为普通版、进阶版或两个模式生成候选。每个模式每次 1–3 道，可选填题材。请求只包含题材、模式、数量和已有题干。服务端检查重复题干、字段和题数，并保留别名冲突信息供审核。生成结果可在页面展开并下载 JSON，经编辑核实后再进入发布排期。
 
-接口使用 DeepSeek 的 [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [JSON Output](https://api-docs.deepseek.com/guides/json_mode/)。后台扩题需要站主鉴权，正常开局、判分和结算无需 DeepSeek。
+只有站主生成候选题会调用 DeepSeek API。
 
 ---
 
@@ -180,7 +180,8 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 | --- | --- |
 | 持久卷挂载到 `/data` | SQLite 保存于 Railway 注入的 `RAILWAY_VOLUME_MOUNT_PATH`。Railway 上缺少卷时，答题仍可继续，服务端会等存储可用。 |
 | `RAILWAY_RUN_UID=0` | Railway 卷默认由 root 挂载，当前镜像以非 root 用户启动。按 [Railway 的卷权限说明](https://docs.railway.com/volumes#permissions) 设置此变量以允许写入。 |
-| `ADMIN_ANSWERS_TOKEN` | 服务端随机长密钥，配置后可访问 `/owner` 导出。 |
+| `ADMIN_ANSWERS_TOKEN` | 后台访问密钥，用于授权导出和扩题。 |
+| `DEEPSEEK_API_KEY` | 站主扩题所用的服务端 DeepSeek API 密钥。 |
 | `ANSWER_WEBHOOK_URL` | 可选的站主 HTTPS 接收地址。配置后，服务会逐批推送已收集的答复，失败自动重试。 |
 | `ANSWER_WEBHOOK_TOKEN` | 可选的 webhook Bearer 密钥。由接收端校验。 |
 

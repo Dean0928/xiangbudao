@@ -25,11 +25,11 @@ const EDITION_LABELS: Record<Edition, string> = { classic: '想不到', museum: 
 const ERRORS: Record<string, string> = {
   unauthorized: '站主密钥无效。',
   deepseek_not_configured: 'Railway 还未配置 DeepSeek API 密钥。',
-  deepseek_key_invalid: 'DeepSeek 拒绝了 API 密钥，请检查 Railway 中的配置。',
+  deepseek_key_invalid: 'DeepSeek API 密钥无效。',
   deepseek_balance: 'DeepSeek 账户余额不足。',
-  deepseek_rate_limit: 'DeepSeek 请求过多，请稍后再试。',
-  deepseek_timeout: 'DeepSeek 响应超时，可以减少每个模式的题数后再试。',
-  deepseek_invalid_draft: '候选输出不完整、重复或格式不符。可改题材或减少题数后再试。',
+  deepseek_rate_limit: '请求过多，请稍后再试。',
+  deepseek_timeout: '生成超时，可以减少题数后再试。',
+  deepseek_invalid_draft: '草稿不完整、重复或格式不符。可改题材或减少题数后再试。',
   draft_generation_in_progress: '已有一个扩题请求在运行，请等它完成。',
   invalid_draft_request: '请选择有效的模式与题数，题材限 100 字。',
 };
@@ -44,13 +44,13 @@ export function QuestionDraftPanel({ token }: { token: string }) {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !token.trim()) return;
+    if (pending) return;
     setPending(true);
     setMessage('');
     try {
       const response = await fetch('/api/owner/question-drafts', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token.trim()}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode, count, topic }),
         signal: AbortSignal.timeout(52_000),
       });
@@ -80,15 +80,14 @@ export function QuestionDraftPanel({ token }: { token: string }) {
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `xiangbudao-deepseek-${getShanghaiDate().dayKey}.json`;
+    link.download = `xiangbudao-question-drafts-${getShanghaiDate().dayKey}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   return (
     <section className="owner-panel owner-drafts" aria-labelledby="owner-drafts-title">
-      <h2 className="display" id="owner-drafts-title">DeepSeek 扩题</h2>
-      <p>先用上方站主密钥解锁。生成的草稿可下载，审核后再加入题库。</p>
+      <h2 className="display" id="owner-drafts-title">扩题</h2>
       <form onSubmit={generate}>
         <label>
           扩题模式
@@ -108,13 +107,13 @@ export function QuestionDraftPanel({ token }: { token: string }) {
         </label>
         <label>
           题材（选填）
-          <input type="text" value={topic} maxLength={100} placeholder="例如：水、传统工艺、语言"
+          <input type="text" value={topic} maxLength={100}
             onChange={event => setTopic(event.target.value)} />
         </label>
-        <button type="submit" className="btn btn--primary" disabled={pending || !token.trim()}>
+        <button type="submit" className="btn btn--primary" disabled={pending}>
           {pending ? '正在生成…' : '生成待审核题'}
         </button>
-        <p role="status">{message}</p>
+        {message && <p role="status">{message}</p>}
       </form>
 
       {batch && (

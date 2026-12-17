@@ -908,6 +908,23 @@ a:focus:not(:focus-visible) {
 }
 
 
+.owner-access {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px;
+}
+
+.owner-access__form {
+  width: min(100%, 320px);
+}
+
+.owner-exit {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+
 .owner-panel {
   max-width: 460px;
   margin: 24px auto;

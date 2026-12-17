@@ -286,6 +286,7 @@ export function createAnswerApi(env = process.env) {
       const expectedMethod = {
         '/api/round': 'POST',
         '/api/population': 'GET',
+        '/api/owner/access': 'GET',
         '/api/owner/answers.csv': 'GET',
         '/api/owner/review.csv': 'GET',
         '/api/owner/question-drafts': 'POST',
@@ -296,6 +297,9 @@ export function createAnswerApi(env = process.env) {
       }
       if (url.pathname.startsWith('/api/owner/') && !isAuthorized(req, env.ADMIN_ANSWERS_TOKEN)) {
         return json(res, 401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+      }
+      if (url.pathname === '/api/owner/access') {
+        return json(res, 200, { ok: true });
       }
       if (url.pathname === '/api/owner/question-drafts') {
         const drafts = await generateDrafts(await readJson(req));
