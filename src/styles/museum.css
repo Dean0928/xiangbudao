@@ -1,0 +1,253 @@
+.museum {
+  --paper: #fcf9f1;
+  --cream: #f6f1e6;
+  --ink: #242b25;
+  --ink-soft: #384238;
+  --muted: #5b6257;
+  --line: #bbb5a5;
+  --line-strong: #7d8171;
+  --yellow: #ded0a8;
+  --orange: #963e2d;
+  --orange-deep: #753223;
+  --mint: #dce4d5;
+  --lilac: #e5ddcf;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --shadow-card: none;
+  --shadow-card-lg: none;
+  --font-display: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, serif;
+  min-height: 100vh;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.museum .topbar {
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+
+.museum .brand__word { font-family: var(--font-display); letter-spacing: .025em; }
+.museum .brand__en { display: none; }
+
+.museum .btn {
+  border-radius: 2px;
+  border-width: 1px;
+  box-shadow: none;
+  transform: none;
+}
+
+.museum .btn--primary,
+.museum .btn--dark {
+  background: #354a3a;
+  color: #fffdf6;
+}
+
+.museum .btn--primary:hover,
+.museum .btn--dark:hover { background: #24372a; }
+
+.museum-main {
+  max-width: 1150px;
+  padding-top: clamp(28px, 6vw, 82px);
+  padding-bottom: 48px;
+}
+
+.museum-intro {
+  min-height: min(530px, 65vh);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  border-block: 1px solid var(--line-strong);
+  align-items: stretch;
+}
+
+.museum-intro__copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(28px, 6vw, 76px) clamp(18px, 5vw, 62px) clamp(32px, 6vw, 72px) 0;
+}
+
+.museum-date {
+  color: #753223;
+  font-size: 14px;
+  letter-spacing: .1em;
+  margin-bottom: 18px;
+}
+
+.museum-intro h1 {
+  font: 700 clamp(2.5rem, 7vw, 6rem)/1.12 var(--font-display);
+  letter-spacing: .025em;
+  text-wrap: pretty;
+}
+
+.museum-intro__description {
+  max-width: 27em;
+  margin-top: 22px;
+  color: var(--ink-soft);
+  font-size: clamp(15px, 1.7vw, 18px);
+  line-height: 1.85;
+}
+
+.museum-intro__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 32px;
+}
+
+.museum-back {
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.museum-drawing {
+  position: relative;
+  min-height: 310px;
+  overflow: hidden;
+  border-left: 1px solid var(--line-strong);
+  color: #59614b;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 31px, #6d745614 31px 32px),
+    repeating-linear-gradient(90deg, transparent 0 31px, #6d745614 31px 32px),
+    #ede9db;
+}
+
+.museum-arch {
+  position: absolute;
+  border: 1px solid currentColor;
+  border-bottom: 0;
+  border-radius: 50% 50% 0 0 / 40% 40% 0 0;
+}
+
+.museum-arch--outer { inset: 9% 14% 0; }
+.museum-arch--inner { inset: 14% 19% 0; }
+
+.museum-object {
+  position: absolute;
+  inset: 32% 30% 36%;
+  color: #963e2d;
+}
+
+.museum-object i,
+.museum-object span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.museum-object i:nth-child(1) { transform: rotate(56deg) scaleX(.46); }
+.museum-object i:nth-child(2) { transform: rotate(-56deg) scaleX(.46); }
+.museum-object i:nth-child(3) { transform: scaleY(.43); }
+.museum-object span {
+  inset: 48%;
+  margin: -2px;
+  min-width: 5px;
+  min-height: 5px;
+  background: currentColor;
+}
+
+.museum-plinth {
+  position: absolute;
+  inset: 72% 28% 0;
+  border: 1px solid currentColor;
+  border-bottom: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 17px, #6d74561a 17px 18px);
+}
+
+.museum-plinth::before {
+  content: '';
+  position: absolute;
+  inset: -8px -8px auto;
+  height: 8px;
+  border: 1px solid currentColor;
+  background: #ede9db;
+}
+
+.museum-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding-block: 17px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.museum :is(.play-page, .feedback-page, .result-page, .share-page) {
+  background: var(--cream);
+}
+
+.museum :is(.play-page, .feedback-page, .result-page)::before,
+.museum :is(.play-page, .feedback-page, .result-page)::after,
+.museum :is(.play-card__spark, .feedback-mascot, .share-page__orb, .share-page__plus, .share-preview__backdrop, .share-preview__sticker, .poster-footer__mascot) {
+  display: none;
+}
+
+.museum :is(.play-card, .answer-card, .feedback-card, .examples-card, .rarity-card, .report-list, .rare-card, .flight, .result-summary, .share-poster) {
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+.museum .play-card__index,
+.museum .feedback-card__num,
+.museum .score-big__num { color: var(--orange); }
+
+.museum .play-card__category,
+.museum .result-chip,
+.museum .pill {
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.museum .play-card__helper-line,
+.museum .feedback-card__stripe { background: var(--ink-soft); }
+
+.museum .feedback-card__answer p,
+.museum .report-row__answer-value { overflow-wrap: anywhere; }
+
+.museum .museum-reference {
+  display: inline-block;
+  color: var(--orange-deep);
+  margin: 3px 0 11px;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.museum .flight__sky { background: #f6f2e7; border-color: var(--line); border-radius: 2px; }
+.museum .flight__dot, .museum .flight__legend-dot { background: #556a50; }
+.museum .flight__median, .museum .flight__legend-line { border-color: #777362; }
+.museum .flight__own-dot, .museum .flight__you, .museum .flight__legend-dot--you {
+  background: #963e2d;
+  border-color: #713524;
+}
+
+.museum .flight__you { color: #fff; }
+.museum .flight__tabs button[aria-pressed='true'] { background: var(--yellow); box-shadow: none; }
+.museum .share-poster::before, .museum .share-poster::after { display: none; }
+
+.home-museum-link--mobile { display: none; }
+
+@media (max-width: 720px) {
+  .home-museum-link--mobile { display: inline-flex; align-items: center; gap: 5px; }
+  .museum-intro { grid-template-columns: 1fr; }
+  .museum-intro__copy { padding-inline: 0; }
+  .museum-drawing { min-height: 205px; border-left: 0; border-top: 1px solid var(--line-strong); }
+  .museum .brand--compact .brand__word { font-size: clamp(17px, 4.6vw, 26px); }
+}
+
+.owner-panel select {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}

@@ -8,6 +8,7 @@
 - 首发版本：v0.1
 - 技术栈：React 19、TypeScript、Vite 7、Node.js 与 SQLite。生产服务提供静态资源和答题 API。
 - 北京时间午夜轮换七道题。28 道题排成 28 天的循环，相邻日期无重复。每四天走完全部题目，循环后仍按各自日期汇总答题数据。
+- [万万想不到](https://xiangbudao.online/wanwan) 是同站的进阶模式，首发 14 题，独立保存进度及统计成绩。
 - 答案得分使用题库预设稀有度。结算页的真人散点来自当天完赛记录，分别展示总分和单题分布。
 
 ![五屏产品预览](preview/all-five.png)
@@ -137,9 +138,27 @@ node scripts/build-wordnet-aliases.mjs /path/to/wn-data-cmn.tab /path/to/opencc-
 ### 答题数据
 
 - 浏览器逐题提交匿名作答，断线后重试。服务器共享题库重新评分，重复提交不产生重复记录。未收录答案同样保存，方便以后核对和补录。
-- `GET /api/population?date=YYYY-MM-DD&version=3` 公开轮换版的分数和人数聚合数据。旧客户端省略版本时始终读取旧版分布。原始回答仅能通过受保护的导出接口和站主配置的 webhook 读取。
-- `/owner` 支持按北京时间日期下载 CSV，包含问题 ID、原始答复、命中词、分数、是否超时、写入时间和题库版本。既有旧版浏览器记录保留本地成绩。
+- `GET /api/population?date=YYYY-MM-DD&version=4` 公开普通版的分数和人数聚合数据，进阶版使用 version=museum-1。旧客户端省略版本时始终读取旧版分布。原始回答仅能通过受保护的导出接口和站主配置的 webhook 读取。
+- `/owner` 支持按北京时间日期下载 CSV，包含问题 ID、原始答复、命中词、分数、是否超时、写入时间、题库版本和新版实体 ID。后台也可按模式导出待审核词条。既有旧版浏览器记录保留本地成绩。
 - 轮换版从 2026-12-17 开始。旧版在途存档和补传仍可完成原题；按题库版本划分统计样本。扩展排期需保留已发布日期的映射。
+
+---
+
+## 知识库审核
+
+前后端使用同一份按题目限定的标准答案。新版把经审核的不同写法映射到同一个实体 ID。同一叫法跨实体时请玩家补充语义。`src/data/knowledgeAliases.ts` 记录映射与来源，进阶题题干和参考资料在 `src/data/museumPacks.ts`。
+
+- `collect` 根据 Wikidata ID 与中文维基百科条目获取名称、别名、重定向与分类。可传入本地 CC-CEDICT 与 SUBTLEX-CH 文件，查看词义和字幕语料词频。词频供编辑参考。
+- `review` 读取站主后台的「待审核答案」CSV。人按题核实后，可将候选补到知识库并启用新判题版本。
+- `llm` 生成待审题目和候选答案。该命令需要 `OPENAI_API_KEY` 与 `XIANGBUDAO_LLM_MODEL`，输入为编辑指定的主题或题干。
+
+```bash
+python3 scripts/knowledge-workbench.py collect scripts/knowledge-seeds.json --cedict cedict.txt.gz --subtlex subtlexchwf.zip > candidates.json
+python3 scripts/knowledge-workbench.py review xiangbudao-review-2026-12-17.csv
+python3 scripts/knowledge-workbench.py llm --topic 科学史
+```
+
+来源：[Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)、[中文维基百科](https://zh.wikipedia.org/)、[CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict)、[SUBTLEX-CH](https://www.ugent.be/pp/experimentele-psychologie/en/research/documents/subtlexch)。CC-CEDICT 由社区维护，采用 CC BY-SA 4.0。词频出处为 Cai & Brysbaert (2010), *Chinese Word and Character Frequencies Based on Film Subtitles*, DOI `10.1371/journal.pone.0010729`。
 
 ---
 

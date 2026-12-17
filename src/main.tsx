@@ -9,6 +9,7 @@ import './styles/feedback.css';
 import './styles/result.css';
 import './styles/flight.css';
 import './styles/share.css';
+import './styles/museum.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

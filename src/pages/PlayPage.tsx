@@ -11,7 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Home, Star4 } from '../components/Icons';
 import { Brand } from '../components/Brand';
 import { ProgressRail } from '../components/ProgressRail';
-import { ANSWER_LIMIT } from '../data/questions';
+import { answerLimitForBank } from '../data/questions';
 import { useGame } from '../state/GameContext';
 
 function PlayLoading() {
@@ -23,8 +23,9 @@ function PlayLoading() {
 }
 
 function PlayStage() {
-  const { state, questions, currentQuestion, answerCurrent } = useGame();
+  const { state, questions, currentQuestion, answerCurrent, routes } = useGame();
   const [value, setValue] = useState('');
+  const answerLimit = answerLimitForBank(state.round?.version);
   const [isComposing, setIsComposing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const submittedRef = useRef(false);
@@ -94,7 +95,7 @@ function PlayStage() {
           currentIndex={state.currentIndex}
           className="play-topbar__rail"
         />
-        <Link to="/" className="play-exit" aria-label="暂存进度并返回首页">
+        <Link to={routes.home} className="play-exit" aria-label="暂存进度并返回首页">
           <Home size={17} />
           <span>暂存离开</span>
         </Link>
@@ -158,7 +159,7 @@ function PlayStage() {
                 onCompositionStart={() => setIsComposing(true)}
                 onCompositionEnd={() => setIsComposing(false)}
                 placeholder={currentQuestion.placeholder}
-                maxLength={ANSWER_LIMIT}
+                maxLength={answerLimit}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -167,7 +168,7 @@ function PlayStage() {
                 aria-describedby="answer-help"
               />
               <span className="answer-input__count" aria-hidden="true">
-                {value.length}/{ANSWER_LIMIT}
+                {value.length}/{answerLimit}
               </span>
             </div>
 
@@ -201,18 +202,18 @@ function PlayStage() {
 }
 
 export function PlayPage() {
-  const { phase, currentQuestion } = useGame();
+  const { phase, currentQuestion, routes } = useGame();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (phase === 'idle') {
-      navigate('/', { replace: true });
+      navigate(routes.home, { replace: true });
     } else if (phase === 'feedback') {
-      navigate('/feedback', { replace: true });
+      navigate(routes.feedback, { replace: true });
     } else if (phase === 'finished') {
-      navigate('/result', { replace: true });
+      navigate(routes.result, { replace: true });
     }
-  }, [phase, navigate]);
+  }, [phase, navigate, routes]);
 
   if (phase !== 'playing') return <PlayLoading />;
 

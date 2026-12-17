@@ -1,4 +1,4 @@
-import { defaultBankVersion, isBankVersion } from '../data/questions';
+import { defaultBankVersion, isBankVersion, type GameMode } from '../data/questions';
 import type { GameResultEntry } from './scoring';
 
 export interface RoundIdentity {
@@ -43,8 +43,8 @@ export function isRoundIdentity(value: unknown): value is RoundIdentity {
     && typeof round.roundId === 'string' && ID.test(round.roundId);
 }
 
-export function createRound(dayKey: string, priorPlayerId?: string): RoundIdentity {
-  let playerId = priorPlayerId || makeId();
+export function createRound(dayKey: string, mode: GameMode = 'classic'): RoundIdentity {
+  let playerId = makeId();
   try {
     const saved = JSON.parse(window.localStorage.getItem(PLAYER_KEY) ?? 'null');
     if (saved?.dayKey === dayKey && typeof saved.playerId === 'string' && ID.test(saved.playerId)) {
@@ -55,7 +55,7 @@ export function createRound(dayKey: string, priorPlayerId?: string): RoundIdenti
   } catch {
     // The current tab can still submit when storage is blocked.
   }
-  return { playerId, roundId: makeId(), version: defaultBankVersion(dayKey) };
+  return { playerId, roundId: makeId(), version: defaultBankVersion(dayKey, mode) };
 }
 
 export function queueRound(round: RoundIdentity, dayKey: string, entries: GameResultEntry[]) {

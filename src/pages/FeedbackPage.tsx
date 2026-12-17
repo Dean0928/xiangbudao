@@ -18,13 +18,13 @@ const METER_MAX = 30;
 
 export function FeedbackPage() {
   const navigate = useNavigate();
-  const { phase, state, questions, currentEntry, goToNextQuestion } = useGame();
+  const { phase, state, questions, currentEntry, goToNextQuestion, routes, mode } = useGame();
 
   useEffect(() => {
-    if (phase === 'idle') navigate('/', { replace: true });
-    else if (phase === 'playing') navigate('/play', { replace: true });
-    else if (phase === 'finished') navigate('/result', { replace: true });
-  }, [phase, navigate]);
+    if (phase === 'idle') navigate(routes.home, { replace: true });
+    else if (phase === 'playing') navigate(routes.play, { replace: true });
+    else if (phase === 'finished') navigate(routes.result, { replace: true });
+  }, [phase, navigate, routes]);
 
   if (phase !== 'feedback' || !currentEntry) {
     return (
@@ -57,14 +57,16 @@ export function FeedbackPage() {
 
   function handleNext() {
     goToNextQuestion();
-    navigate(isLast ? '/result' : '/play');
+    navigate(isLast ? routes.result : routes.play);
   }
 
-  const quip = valid
+  const museumQuip = valid ? '命中标准答案' : evaluation.timedOut
+    ? '本题时间已到' : evaluation.resolution === 'ambiguous' ? '这个叫法有多个意思' : '题库暂未识别';
+  const quip = mode === 'museum' ? museumQuip : valid
     ? tier.quip
     : evaluation.timedOut
       ? '时间到，脑子还在加载。'
-      : '这个答案，判卷老师没接住。';
+      : evaluation.resolution === 'ambiguous' ? '这个叫法有多个意思。' : '这个答案暂未命中题库。';
 
   const subcopy = valid
     ? `预估有 ${formatPct(evaluation.pct ?? 0)} 的人会想到它。${tier.subquip}`
@@ -74,7 +76,7 @@ export function FeedbackPage() {
 
   return (
     <div className="feedback-page" style={themeStyle}>
-      {evaluation.tier === 'mythic' ? <Confetti count={20} /> : null}
+      {mode !== 'museum' && evaluation.tier === 'mythic' ? <Confetti count={20} /> : null}
 
       <header className="feedback-topbar container">
         <Brand compact />
@@ -110,6 +112,9 @@ export function FeedbackPage() {
             </div>
 
             <p className="feedback-card__prompt">{question.prompt}</p>
+            {mode === 'museum' && question.reference && (
+              <a className="museum-reference" href={question.reference} target="_blank" rel="noreferrer">查看本题参考资料 ↗</a>
+            )}
 
             <div className="feedback-card__answer">
               <span className="feedback-card__answer-label">你的答案</span>

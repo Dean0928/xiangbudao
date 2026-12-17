@@ -1,5 +1,6 @@
+import { AMBIGUOUS_ALIASES, KNOWLEDGE_ALIASES, type KnowledgeEntry } from '../data/knowledgeAliases.ts';
 import { LEXICAL_ALIASES } from '../data/lexicalAliases.ts';
-import { TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
+import { BANK_VERSION, MUSEUM_BANK_VERSION, TOTAL_SCORE, type Question, type AnswerEntry } from '../data/questions.ts';
 
 export type TierKey = 'mythic' | 'rare' | 'fresh' | 'common' | 'crowd' | 'invalid';
 
@@ -74,11 +75,13 @@ export interface Evaluation {
   valid: boolean;
   answer: string;
   matchedLabel?: string;
+  matchedEntityId?: string;
   pct?: number;
   score: number;
   tier: TierKey;
   note?: string;
   timedOut: boolean;
+  resolution?: 'matched' | 'ambiguous' | 'unlisted' | 'excluded' | 'timeout';
 }
 
 const answerIndexes = new WeakMap<Question, Map<string, AnswerEntry>>();
@@ -147,6 +150,79 @@ function stripFillers(key: string): string[] {
   return [...variants];
 }
 
+interface ConceptMatch {
+  answer: AnswerEntry;
+  id: string;
+}
+
+type ConceptLookup = ConceptMatch | string[];
+const conceptIndexes = new WeakMap<Question, Map<string, ConceptLookup>>();
+const KNOWLEDGE_BY_QUESTION = new Map<string, KnowledgeEntry[]>();
+for (const row of KNOWLEDGE_ALIASES) {
+  const group = KNOWLEDGE_BY_QUESTION.get(row.question) ?? [];
+  group.push(row);
+  KNOWLEDGE_BY_QUESTION.set(row.question, group);
+}
+
+function compactConcept(value: string): string {
+  return value.normalize('NFKC').normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}°]/gu, '');
+}
+
+function conceptKey(question: Question, compact: string): string {
+  // SI symbols are case-sensitive. In particular s ≠ S and C ≠ °C.
+  if (question.id === 'museum-named-si' && /^(?:[a-zA-Z]{1,3}|°[Cc]|Ω)$/u.test(compact)) return compact;
+  return compact.toLowerCase();
+}
+
+function conceptsFor(question: Question): Map<string, ConceptLookup> {
+  const cached = conceptIndexes.get(question);
+  if (cached) return cached;
+
+  const sourceRows = KNOWLEDGE_BY_QUESTION.get(question.id) ?? [];
+  const canonical = new Map<string, ConceptMatch>();
+  const alternatives = new Map<string, Map<string, ConceptMatch>>();
+  const keyOf = (value: string) => conceptKey(question, compactConcept(value));
+  const excluded = new Set(question.invalidNotes.flatMap(({ match }) => match.map(keyOf)));
+
+  for (const answer of question.answers) {
+    const key = keyOf(answer.label);
+    const sourcedId = sourceRows.find((row) => row.label === answer.label && row.id)?.id;
+    const match = { answer, id: sourcedId ?? `${question.id}:${answer.entityId ?? key}` };
+    canonical.set(key, match);
+
+    const sourcedForms = sourceRows.filter((row) => row.label === answer.label).flatMap((row) => row.aliases);
+    const generated = LEXICAL_ALIASES[question.id]?.[answer.label] ?? [];
+    for (const form of [...answer.aliases ?? [], ...sourcedForms, ...generated]) {
+      const formKey = keyOf(form);
+      if (!formKey || excluded.has(formKey)) continue;
+      const set = alternatives.get(formKey) ?? new Map<string, ConceptMatch>();
+      set.set(match.id, match);
+      alternatives.set(formKey, set);
+    }
+  }
+
+  const result = new Map<string, ConceptLookup>(canonical);
+  for (const [key, matches] of alternatives) {
+    if (canonical.has(key)) continue;
+    const candidates = [...matches.values()];
+    result.set(key, candidates.length === 1 ? candidates[0] : candidates.map(({ answer }) => answer.label));
+  }
+  for (const [form, labels] of Object.entries(AMBIGUOUS_ALIASES[question.id] ?? {})) {
+    result.set(keyOf(form), [...labels]);
+  }
+  conceptIndexes.set(question, result);
+  return result;
+}
+
+function resolveConcept(question: Question, raw: string): ConceptLookup | undefined {
+  const index = conceptsFor(question);
+  const compact = compactConcept(raw);
+  for (const form of [compact, ...stripFillers(compact)]) {
+    const match = index.get(conceptKey(question, form));
+    if (match) return match;
+  }
+}
 export function scoreFromPct(pct: number): number {
   return Math.max(20, Math.min(100, Math.round(100 - 2.9 * pct)));
 }
@@ -178,11 +254,12 @@ export function percentNotThoughtOf(pct: number): string {
 export function evaluateAnswer(
   question: Question,
   rawInput: string,
-  options: { timedOut?: boolean } = {},
+  options: { timedOut?: boolean; version?: string } = {},
 ): Evaluation {
   const timedOut = Boolean(options.timedOut);
   const raw = timedOut ? '' : rawInput.trim();
   const normalized = normalizeAnswer(raw);
+  const useConcepts = options.version === BANK_VERSION || options.version === MUSEUM_BANK_VERSION;
 
   if (!normalized) {
     return {
@@ -192,14 +269,25 @@ export function evaluateAnswer(
       tier: 'invalid',
       note: timedOut ? undefined : '空答案可不算想法，下次让它先落地。',
       timedOut,
+      resolution: timedOut ? 'timeout' : 'unlisted',
     };
   }
 
-  const index = getIndex(question);
-  let match = index.get(normalized);
-
-  if (!match) {
-    for (const variant of stripFillers(normalized)) {
+  let match: AnswerEntry | undefined;
+  let matchedEntityId: string | undefined;
+  if (useConcepts) {
+    const concept = resolveConcept(question, raw);
+    if (Array.isArray(concept)) {
+      return {
+        valid: false, answer: raw, score: 0, tier: 'invalid', timedOut,
+        resolution: 'ambiguous', note: `这个叫法可能指${concept.map((label) => `「${label}」`).join('或')}，写全称更明确。`,
+      };
+    }
+    match = concept?.answer;
+    matchedEntityId = concept?.id;
+  } else {
+    const index = getIndex(question);
+    for (const variant of [normalized, ...stripFillers(normalized)]) {
       match = index.get(variant);
       if (match) break;
     }
@@ -211,6 +299,8 @@ export function evaluateAnswer(
       valid: true,
       answer: raw,
       matchedLabel: match.label,
+      matchedEntityId,
+      resolution: 'matched',
       pct: match.pct,
       score: scoreFromPct(match.pct),
       tier,
@@ -232,6 +322,7 @@ export function evaluateAnswer(
     score: 0,
     tier: 'invalid',
     note,
+    resolution: note ? 'excluded' : 'unlisted',
     timedOut,
   };
 }

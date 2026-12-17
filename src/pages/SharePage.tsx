@@ -31,7 +31,7 @@ import {
 import type { Tier } from '../lib/scoring';
 import { useGame } from '../state/GameContext';
 
-const SITE_URL = 'https://xiangbudao.online';
+const SITE_ORIGIN = 'https://xiangbudao.online';
 const EXPORT_WIDTH = 400;
 const EXPORT_HEIGHT = 500;
 
@@ -81,7 +81,8 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 export function SharePage() {
   const navigate = useNavigate();
-  const { phase, state, questions, summary } = useGame();
+  const { phase, state, questions, summary, routes, mode } = useGame();
+  const siteUrl = mode === 'museum' ? SITE_ORIGIN + routes.home : SITE_ORIGIN;
   const today = dateForDayKey(state.dayKey);
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -109,31 +110,31 @@ export function SharePage() {
   const shareCaption = useMemo(() => {
     if (rarest && notThought) {
       return [
-        `我在「想不到！」拿了 ${summary.total}/700 分。`,
+        `我在「${routes.title}」拿了 ${summary.total}/700 分。`,
         `今天，有一个答案，${notThought} 的人都没想到。`,
-        `你以为你很小众？来试试 → ${SITE_URL}`,
+        `你以为你很小众？来试试 → ${siteUrl}`,
       ].join('\n');
     }
     return [
-      `我在「想不到！」拿了 ${summary.total}/700 分。`,
+      `我在「${routes.title}」拿了 ${summary.total}/700 分。`,
       '七个答案，一个都没接住。今日气氛组组长，正是在下。',
-      `来试试你的脑回路 → ${SITE_URL}`,
+      `来试试你的脑回路 → ${siteUrl}`,
     ].join('\n');
-  }, [rarest, notThought, summary.total]);
+  }, [rarest, notThought, summary.total, routes.title, siteUrl]);
 
   const sharePreviewLine = rarest && notThought
     ? `今天，有一个答案，${notThought} 的人都没想到。`
     : '七个答案，一个都没接住。但今天你来了。';
 
   useEffect(() => {
-    if (phase === 'idle') navigate('/', { replace: true });
-    else if (phase === 'playing') navigate('/play', { replace: true });
-    else if (phase === 'feedback') navigate('/feedback', { replace: true });
-  }, [phase, navigate]);
+    if (phase === 'idle') navigate(routes.home, { replace: true });
+    else if (phase === 'playing') navigate(routes.play, { replace: true });
+    else if (phase === 'feedback') navigate(routes.feedback, { replace: true });
+  }, [phase, navigate, routes]);
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(SITE_URL, {
+    QRCode.toDataURL(siteUrl, {
       margin: 0,
       width: 240,
       color: { dark: '#202020', light: '#FFFFFF' },
@@ -147,7 +148,7 @@ export function SharePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [siteUrl]);
 
   useEffect(() => {
     setCanNativeShare(typeof (navigator as ShareNavigator).share === 'function');
@@ -223,9 +224,9 @@ export function SharePage() {
     if (typeof shareNavigator.share === 'function') {
       try {
         await shareNavigator.share({
-          title: '想不到！',
+          title: routes.title,
           text: shareCaption,
-          url: SITE_URL,
+          url: siteUrl,
         });
         return;
       } catch (error) {
@@ -244,8 +245,8 @@ export function SharePage() {
   }
 
   async function handleCopyLink() {
-    const ok = await copyToClipboard(SITE_URL);
-    if (ok) showToast('链接已复制：xiangbudao.online');
+    const ok = await copyToClipboard(siteUrl);
+    if (ok) showToast('挑战链接已复制');
     else showToast('复制没成功，请手动复制链接', 'error');
   }
 
@@ -271,7 +272,7 @@ export function SharePage() {
       </span>
 
       <TopBar light compactBrand className="share-topbar">
-        <Link to="/result" className="share-back">
+        <Link to={routes.result} className="share-back">
           <ArrowLeft size={16} />
           返回成绩
         </Link>
@@ -345,7 +346,7 @@ export function SharePage() {
                 <header className="poster-header">
                   <div className="poster-brand">
                     <Brand plain compact />
-                    <span className="poster-brand__domain font-latin">xiangbudao.online</span>
+                    <span className="poster-brand__domain font-latin">{siteUrl.replace('https://', '')}</span>
                   </div>
                   <span className="poster-date">每日脑报 · {today.compactLabel}</span>
                 </header>
@@ -440,7 +441,7 @@ export function SharePage() {
                   </div>
                   <div className="poster-qr">
                     {qrDataUrl ? (
-                      <img src={qrDataUrl} alt="扫码进入想不到" width={58} height={58} />
+                      <img src={qrDataUrl} alt={`扫码进入${routes.title}`} width={58} height={58} />
                     ) : (
                       <span className="poster-qr__placeholder" aria-hidden="true" />
                     )}

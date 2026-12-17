@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+
+import { gameRoutes, modeForPath } from '../lib/gameRoutes';
 
 interface BrandProps {
   plain?: boolean;
@@ -7,18 +9,21 @@ interface BrandProps {
   className?: string;
 }
 
-function BrandInner({ compact = false }: { compact?: boolean }) {
+function BrandInner({ compact, museum }: { compact: boolean; museum: boolean }) {
   return (
     <>
       <span className="brand__word" aria-hidden="true">
-        想不到<span className="brand__bang">!</span>
+        {museum ? '万万想不到' : <>想不到<span className="brand__bang">!</span></>}
       </span>
-      {!compact && <span className="brand__en">XIANGBUDAO</span>}
+      {!compact && !museum && <span className="brand__en">XIANGBUDAO</span>}
     </>
   );
 }
 
 export function Brand({ plain = false, compact = false, light = false, className = '' }: BrandProps) {
+  const mode = modeForPath(useLocation().pathname);
+  const routes = gameRoutes(mode);
+  const museum = mode === 'museum';
   const classes = [
     'brand',
     compact ? 'brand--compact' : '',
@@ -31,14 +36,14 @@ export function Brand({ plain = false, compact = false, light = false, className
   if (plain) {
     return (
       <span className={`${classes} brand--plain`}>
-        <BrandInner compact={compact} />
+        <BrandInner compact={compact} museum={museum} />
       </span>
     );
   }
 
   return (
-    <Link to="/" className={classes} aria-label="想不到！回到首页">
-      <BrandInner compact={compact} />
+    <Link to={routes.home} className={classes} aria-label={`${routes.title}回到首页`}>
+      <BrandInner compact={compact} museum={museum} />
     </Link>
   );
 }
