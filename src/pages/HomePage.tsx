@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,7 +12,8 @@ import {
 import { Brand } from '../components/Brand';
 import { Mascot } from '../components/Mascot';
 import { TopBar } from '../components/TopBar';
-import { getShanghaiDate } from '../lib/date';
+import { defaultBankVersion } from '../data/questions';
+import { dateForDayKey, getShanghaiDate } from '../lib/date';
 import { useGame } from '../state/GameContext';
 
 const TICKER_ITEMS = [
@@ -52,20 +54,33 @@ const RULES = [
 
 export function HomePage() {
   const navigate = useNavigate();
-  const today = getShanghaiDate();
+  const [dayKey, setDayKey] = useState(() => getShanghaiDate().dayKey);
+  const today = dateForDayKey(dayKey);
+
+  useEffect(() => {
+    const updateDay = () => setDayKey(getShanghaiDate().dayKey);
+    const nextMidnight = Date.parse(`${dayKey}T00:00:00+08:00`) + 86_400_000;
+    const timer = window.setTimeout(updateDay, Math.max(100, nextMidnight - Date.now()));
+    document.addEventListener('visibilitychange', updateDay);
+    window.addEventListener('focus', updateDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', updateDay);
+      window.removeEventListener('focus', updateDay);
+    };
+  }, [dayKey]);
   const { phase, startNewGame, state } = useGame();
   const { entries } = state;
 
-  const inProgress = phase === 'playing' || phase === 'feedback';
-  const finished = phase === 'finished' && state.dayKey === today.dayKey;
+  const isCurrent = (date: string) => state.dayKey === date && state.round?.version === defaultBankVersion(date);
+  const current = isCurrent(dayKey);
+  const inProgress = current && (phase === 'playing' || phase === 'feedback');
+  const finished = current && phase === 'finished';
+  const roundPath = phase === 'feedback' ? '/feedback' : phase === 'finished' ? '/result' : '/play';
 
   function goToChallenge() {
-    if (finished) {
-      navigate('/result');
-      return;
-    }
-    if (inProgress) {
-      navigate(phase === 'feedback' ? '/feedback' : '/play');
+    if (phase !== 'idle' && isCurrent(getShanghaiDate().dayKey)) {
+      navigate(roundPath);
       return;
     }
     startNewGame();
@@ -127,6 +142,12 @@ export function HomePage() {
                 先看看怎么玩
               </a>
             </div>
+
+            {!current && phase !== 'idle' && (
+              <Link className="hero__previous" to={roundPath}>
+                {phase === 'finished' ? '查看上一局成绩' : '继续上一局'}
+              </Link>
+            )}
 
             <ul className="hero__meta" aria-label="游戏信息">
               <li>

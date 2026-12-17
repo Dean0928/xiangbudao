@@ -1547,3 +1547,13 @@
     letter-spacing: 0.07em;
   }
 }
+
+
+.hero__previous {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

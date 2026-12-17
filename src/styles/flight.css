@@ -84,21 +84,26 @@
 .flight__sky {
   position: relative;
   isolation: isolate;
-  height: clamp(245px, 38vw, 365px);
-  margin: 16px 0 0;
-  overflow: hidden;
-  border: 1px solid #cac5e2;
+  height: clamp(270px, 46vw, 425px);
+  margin-top: 16px;
+  border: 1px solid #c6bfdc;
   border-radius: 14px;
-  background:
-    linear-gradient(to bottom, transparent calc(100% - 30px), #d8edbc calc(100% - 30px)),
-    radial-gradient(ellipse at 28% 100%, #fff9e9, transparent 68%),
-    linear-gradient(180deg, #d9d5ff, #f7f8ff 74%);
+  background: linear-gradient(180deg, #f4f1ff, #fff 88%);
+}
+
+.flight__axis-label {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  color: #51476c;
+  font-size: 11px;
 }
 
 .flight__scale {
   position: absolute;
-  inset: 70px 13px 29px 37px;
-  border-bottom: 2px solid #567146;
+  inset: 39px 20px 27px 42px;
+  border-bottom: 2px solid #51476c;
+  border-left: 1px solid #c6bfdc;
 }
 
 .flight__tick {
@@ -110,26 +115,27 @@
 .flight__tick span {
   position: absolute;
   right: 100%;
-  padding-right: 6px;
+  padding-right: 7px;
   transform: translateY(-50%);
   color: #51476c;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .flight__median {
   position: absolute;
   inset-inline: 0;
-  border-top: 2px dashed #7460ac;
+  border-top: 2px dashed #8774ba;
   z-index: 1;
 }
 
 .flight__dot {
   position: absolute;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #6550ab;
-  opacity: 0.73;
+  background: #6b50b1;
+  box-shadow: 0 0 0 1px #fffd;
+  opacity: 0.82;
   transform: translate(-50%, 50%);
   z-index: 2;
 }
@@ -137,16 +143,17 @@
 .flight__lane {
   position: absolute;
   inset-block: 0;
-  left: 86%;
+  left: 50%;
   width: 0;
   z-index: 3;
+  pointer-events: none;
 }
 
 .flight__trail {
   position: absolute;
   bottom: 0;
   width: 0;
-  border-left: 2px dotted #6c579e;
+  border-left: 2px dotted #61508b;
   transform-origin: bottom center;
   animation: flight-trail 900ms cubic-bezier(.18, .7, .2, 1) both;
 }
@@ -155,26 +162,36 @@
   position: absolute;
   bottom: var(--altitude);
   left: 0;
-  display: grid;
-  justify-items: center;
-  transform: translate(-50%, 0);
+  width: 0;
+  height: 0;
   animation: flight-rise 900ms cubic-bezier(.18, .7, .2, 1) both;
 }
 
-.flight__mascot {
-  width: clamp(34px, 6.4vw, 53px);
-  height: auto;
-  margin-bottom: -2px;
+.flight__own-dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #252432;
+  border-radius: 50%;
+  background: #fce553;
+  box-shadow: 0 0 0 3px #fffd;
+  transform: translate(-50%, -50%);
 }
 
 .flight__you {
-  padding: 1px 5px;
+  position: absolute;
+  left: 14px;
+  top: 0;
+  padding: 2px 6px;
   border: 1px solid #252432;
-  border-radius: 4px;
+  border-radius: 5px;
   background: #fce553;
-  font-size: 11px;
-  line-height: 1.1;
+  color: #252432;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
+  transform: translateY(-50%);
 }
 
 .flight__legend {
@@ -196,7 +213,12 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #6550ab;
+  background: #6b50b1;
+}
+
+.flight__legend-dot--you {
+  border: 1px solid #252432;
+  background: #fce553;
 }
 
 .flight__legend-line {
@@ -217,7 +239,7 @@
 @media (max-width: 520px) {
   .flight__header { flex-direction: column; }
   .flight__sky { margin-top: 13px; }
-  .flight__scale { inset-block-start: 55px; }
+  .flight__scale { inset-inline-end: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
