@@ -72,7 +72,6 @@ export function ResultPage() {
         <div className="result-summary">
           <div>
             <h2 className="display">{persona.title}</h2>
-            <p>{persona.quip}</p>
           </div>
           <dl>
             <div><dt>稀有命中</dt><dd>{summary.rareCount} 题</dd></div>
@@ -85,14 +84,10 @@ export function ResultPage() {
           <section className="report-list" aria-labelledby="report-list-title">
             <div className="report-list__head">
               <div>
-                <span className="eyebrow">THE BREAKDOWN</span>
                 <h2 className="display report-list__title" id="report-list-title">
-                  七道题的脑回路
+                  答题记录
                 </h2>
               </div>
-              <span className="report-list__legend">
-                <span className="dot" /> 每题 0—100 分
-              </span>
             </div>
 
             <div className="report-rows">
@@ -126,11 +121,6 @@ export function ResultPage() {
                             ? '超时未答'
                             : evaluation.answer || '空白'}
                         </span>
-                        {evaluation.valid ? (
-                          <span className="report-row__tier">{tier.title}</span>
-                        ) : (
-                          <span className="report-row__tier report-row__tier--invalid">未得分</span>
-                        )}
                         {isRarest ? (
                           <span className="report-row__rarest">
                             <Star4 size={11} /> 最冷
@@ -152,43 +142,19 @@ export function ResultPage() {
           </section>
 
           <aside className="result-aside">
-            <div className={`rare-card ${rarest ? '' : 'rare-card--empty'}`}>
-              <div className="rare-card__head">
-                <span className="eyebrow eyebrow--cn">
-                  <Star4 size={14} />
-                  今日最冷答案
-                </span>
-                <span className="rare-card__badge">
-                  {rarest ? `第 ${String(rarestIndex + 1).padStart(2, '0')} 题` : '空缺'}
-                </span>
+            {rarest && rarestQuestion && (
+              <div className="rare-card">
+                <div className="rare-card__head">
+                  <span className="eyebrow eyebrow--cn"><Star4 size={14} />最少见的答案</span>
+                  <span className="rare-card__badge">第 {rarestIndex + 1} 题</span>
+                </div>
+                <p className="rare-card__answer display">“{rarest.answer}”</p>
+                <div className="rare-card__foot">
+                  <span>预估占比 <strong>{formatPct(rarest.evaluation.pct ?? 0)}</strong></span>
+                  <span className="rare-card__points font-latin">+{rarest.evaluation.score}</span>
+                </div>
               </div>
-
-              {rarest && rarestQuestion ? (
-                <>
-                  <p className="rare-card__prompt">{rarestQuestion.prompt}</p>
-                  <p className="rare-card__answer display">“{rarest.answer}”</p>
-                  <div className="rare-card__foot">
-                    <span>
-                      预估有 <strong>{formatPct(rarest.evaluation.pct ?? 0)}</strong> 的人会想到它
-                    </span>
-                    <span className="rare-card__points font-latin">
-                      +{rarest.evaluation.score}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="rare-card__empty display">
-                    一个都没接住，
-                    <br />
-                    也是一种稀有。
-                  </p>
-                  <p className="rare-card__empty-sub">
-                    下一局，至少把答案写上去。空白不算分，但勇气算。
-                  </p>
-                </>
-              )}
-            </div>
+            )}
 
             <div className="result-actions">
               <button
@@ -206,9 +172,6 @@ export function ResultPage() {
               </button>
             </div>
 
-            <p className="result-note">
-              计分和撞车次数使用预设答案占比。散点来自同一版题库中，其他浏览器当天的首个完整成绩。
-            </p>
           </aside>
         </div>
       </main>

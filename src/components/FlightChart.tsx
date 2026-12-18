@@ -109,11 +109,11 @@ export function FlightChart({ dayKey, version, questions, playerId, total, entri
   const dots = scatterPoints(buckets, count, maximum);
   const percent = (score: number) => `${(score / maximum) * 100}%`;
   const ticks = selected < 0 ? [0, 175, 350, 525, 700] : [0, 25, 50, 75, 100];
-  let populationLabel = '正在读取得分分布';
-  if (failed && !data) populationLabel = '暂时读不到分布，请稍后再看';
-  else if (data && !count) populationLabel = '这场挑战还没有其他玩家交卷';
+  let populationLabel = '读取分布中';
+  if (failed && !data) populationLabel = '分布暂不可用';
+  else if (data && !count) populationLabel = '暂无其他玩家成绩';
   else if (count) {
-    populationLabel = `${NUMBER.format(count)} 位玩家${count < 10 ? ' · 样本较少' : ''}`;
+    populationLabel = `${NUMBER.format(count)} 位其他玩家`;
     if (count > DOT_LIMIT) populationLabel += ` · 抽样显示 ${DOT_LIMIT} 个点`;
     if (failed) populationLabel += ' · 暂为上次读取';
   }

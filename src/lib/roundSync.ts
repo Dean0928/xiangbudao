@@ -1,4 +1,4 @@
-import { defaultBankVersion, isBankVersion, publishedBankVersion, QUESTIONS_PER_CHALLENGE, type GameMode, type Question } from '../data/questions';
+import { defaultBankVersion, isBankVersion, isPublishedBank, modeForBank, QUESTIONS_PER_CHALLENGE, type GameMode, type Question } from '../data/questions';
 import type { GameResultEntry } from './scoring';
 
 export interface RoundIdentity {
@@ -71,8 +71,9 @@ export async function fetchPublishedChallenge(dayKey: string, mode: GameMode) {
     const response = await fetch(`/api/challenge?${query}`, { signal: AbortSignal.timeout(3_000) });
     if (!response.ok) return null;
     const value = await response.json();
-    if (value?.version !== publishedBankVersion(mode) || !isChallengePack(value.questions)) return null;
-    return { version: publishedBankVersion(mode), questions: value.questions as Question[] };
+    const version: unknown = value?.version;
+    if (!isPublishedBank(version) || modeForBank(version) !== mode || !isChallengePack(value.questions)) return null;
+    return { version, questions: value.questions };
   } catch {
     return null;
   }

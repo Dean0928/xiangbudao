@@ -110,17 +110,12 @@ function PlayStage() {
             <div className="play-card__tags">
               <span className="play-card__index display">
                 {String(currentQuestion.index).padStart(2, '0')}
-                <span>/07</span>
+                <span>/{String(questions.length).padStart(2, '0')}</span>
               </span>
               <span className="pill play-card__category">{currentQuestion.category}</span>
             </div>
 
             <div className={`timer ${isUrgent ? 'is-urgent' : ''}`}>
-              <span className="timer__label">
-                剩余
-                <br />
-                时间
-              </span>
               <div className="timer__ring" style={timerStyle}>
                 <span className="timer__num display">{secondsLeft}</span>
                 <span className="timer__unit">秒</span>
@@ -134,17 +129,13 @@ function PlayStage() {
             </h1>
           </div>
 
-          <div className="play-card__helper">
-            <span className="play-card__helper-line" aria-hidden="true" />
-            <span>{currentQuestion.helper}</span>
-          </div>
+          {currentQuestion.helper && (
+            <div className="play-card__helper"><span>{currentQuestion.helper}</span></div>
+          )}
         </section>
 
         <form className="answer-card" onSubmit={handleSubmit} noValidate>
-          <label className="answer-card__label" htmlFor="answer-input">
-            <span className="eyebrow">YOUR ANSWER</span>
-            <span>你的答案</span>
-          </label>
+          <label className="answer-card__label" htmlFor="answer-input">你的答案</label>
 
           <div className="answer-card__row">
             <div className="answer-input">
@@ -158,14 +149,12 @@ function PlayStage() {
                 onKeyDown={handleKeyDown}
                 onCompositionStart={() => setIsComposing(true)}
                 onCompositionEnd={() => setIsComposing(false)}
-                placeholder={currentQuestion.placeholder}
                 maxLength={answerLimit}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck={false}
                 enterKeyHint="send"
-                aria-describedby="answer-help"
               />
               <span className="answer-input__count" aria-hidden="true">
                 {value.length}/{answerLimit}
@@ -177,24 +166,15 @@ function PlayStage() {
               className="btn btn--dark btn--lg answer-card__submit"
               disabled={!value.trim() || remainingMs <= 0}
             >
-              就它了
+              提交
               <ArrowRight size={21} className="btn__arrow" />
             </button>
           </div>
 
-          <div className="answer-card__foot" id="answer-help">
-            <span className="answer-card__tip">
-              <span className="dot" />
-              每题只能答一次。想清楚，或者别想太多。
-            </span>
-            <span className="answer-card__kbd" aria-hidden="true">
-              Enter <span>↵</span> 提交
-            </span>
-          </div>
         </form>
 
         <p className="play-footnote">
-          每题 0—100 分，按预设稀有度计分。答题文字和得分会匿名保存，用于扩充题库和生成得分分布，请勿填写个人信息。
+          答案和得分会匿名保存，请勿填写个人信息。
         </p>
       </main>
     </div>
