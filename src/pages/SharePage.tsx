@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -22,7 +21,6 @@ import { dateForDayKey } from '../lib/date';
 import {
   formatDuration,
   formatPct,
-  percentNotThoughtOf,
   TIERS,
 } from '../lib/scoring';
 import type { Tier } from '../lib/scoring';
@@ -94,32 +92,9 @@ export function SharePage() {
   const rarest = summary.rarest;
   const rarestIndex = rarest ? state.entries.findIndex((entry) => entry === rarest) : -1;
   const rarestPct = rarest?.evaluation.pct;
-  const notThought = rarestPct !== undefined ? percentNotThoughtOf(rarestPct) : null;
   const mood = moodForShare(summary.total, summary.validCount, summary.rareCount);
 
-  const posterLines = useMemo<[string, string, string]>(() => {
-    if (rarest && notThought) {
-      return ['今天，有一个答案', `${notThought} 的人`, '都没想到。'];
-    }
-    return ['七个答案，', '一个都没接住。', '但你来过。'];
-  }, [rarest, notThought]);
-
-  const shareCaption = useMemo(() => {
-    if (rarest && notThought) {
-      return [
-        `我在「${routes.title}」拿了 ${summary.total}/700 分。`,
-        `今天，有一个答案，${notThought} 的人都没想到。`,
-        `你以为你很小众？来试试 → ${siteUrl}`,
-      ].join('\n');
-    }
-    return [
-      `我在「${routes.title}」拿了 ${summary.total}/700 分。`,
-      '七个答案，一个都没接住。今日气氛组组长，正是在下。',
-      `来试试你的脑回路 → ${siteUrl}`,
-    ].join('\n');
-  }, [rarest, notThought, summary.total, routes.title, siteUrl]);
-
-
+  const shareCaption = `我在「${routes.title}」拿了 ${summary.total}/700 分。\n${siteUrl}`;
 
   useEffect(() => {
     if (phase === 'idle') navigate(routes.home, { replace: true });
@@ -320,25 +295,8 @@ export function SharePage() {
                     <Brand plain compact />
                     <span className="poster-brand__domain font-latin">{siteUrl.replace('https://', '')}</span>
                   </div>
-                  <span className="poster-date">每日脑报 · {today.compactLabel}</span>
+                  <span className="poster-date">{today.compactLabel}</span>
                 </header>
-
-                <div className="poster-hook">
-                  <p className="poster-hook__line">{posterLines[0]}</p>
-                  <p className="poster-hook__line poster-hook__line--emphasis">
-                    {rarest && notThought ? (
-                      <>
-                        <span className="poster-hook__pct display">{notThought}</span> 的人
-                      </>
-                    ) : (
-                      posterLines[1]
-                    )}
-                  </p>
-                  <p className="poster-hook__line">{posterLines[2]}</p>
-                  <span className="poster-hook__badge display" aria-hidden="true">
-                    {rarest ? '冷门\n认证' : '气氛\n认证'}
-                  </span>
-                </div>
 
                 <div className="poster-score-row">
                   <div className="poster-score">
@@ -346,7 +304,6 @@ export function SharePage() {
                     <span className="poster-score__max font-latin">/ 700</span>
                   </div>
                   <div className="poster-persona">
-                    <span className="poster-persona__label">今日人格</span>
                     <strong className="display">{summary.persona.title}</strong>
                   </div>
                 </div>
@@ -355,7 +312,6 @@ export function SharePage() {
                   <div className="poster-chart">
                     <div className="poster-chart__head">
                       <span>7 题得分</span>
-                      <span className="font-latin">SCORE MAP</span>
                     </div>
                     <div className="poster-chart__bars" aria-hidden="true">
                       {state.entries.map((entry, index) => {

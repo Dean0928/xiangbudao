@@ -598,7 +598,7 @@
 }
 
 .examples-list--static li {
-  grid-template-columns: 27px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   padding: 10px 0;
   border-bottom: 1.5px dashed var(--line);
@@ -909,7 +909,6 @@
   }
 
   .examples-list--static li {
-    grid-template-columns: 26px minmax(0, 1fr) auto;
     font-size: 15px;
   }
 

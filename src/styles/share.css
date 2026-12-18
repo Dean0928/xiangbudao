@@ -493,7 +493,7 @@
   justify-content: space-between;
   flex: none;
   gap: 10px;
-  margin-top: 7px;
+  margin-top: 16px;
 }
 
 .poster-score {
@@ -555,9 +555,9 @@
 .poster-board {
   display: grid;
   grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
-  flex: none;
+  flex: 1;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 14px;
   padding: 8px 10px 7px;
   border: 2px solid var(--ink);
   border-radius: 14px;
@@ -566,6 +566,8 @@
 }
 
 .poster-chart {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
@@ -592,7 +594,8 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 45px;
+  flex: 1;
+  min-height: 45px;
   margin-top: 5px;
   padding: 2px 1px 0;
   border-bottom: 1.5px solid var(--ink);
