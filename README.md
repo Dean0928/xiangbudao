@@ -166,9 +166,9 @@ python3 scripts/knowledge-workbench.py llm --topic 科学史
 
 在 Railway 服务的 Variables 设置 `DEEPSEEK_API_KEY`。服务端通过 [DeepSeek Chat Completions](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/) 调用 `deepseek-flash`，可用 `XIANGBUDAO_DEEPSEEK_MODEL` 覆盖。
 
-在 `/owner` 选择 **Authorised access** 并输入原有站主密钥。点击「生成并发布」可为普通版、进阶版或两个模式各生成 1–3 道，题材留空时由 DeepSeek 自行选题。整批通过题干去重、题数、字段及别名检查后写入 SQLite。后台显示每道题的北京时间首发日期和参考线索。
+在 `/owner` 选择 **Authorised access** 并输入站主密钥。「生成草稿」会保留候选及参考答案，题材可留空。「万万想不到」单独生成时每批最多 7 道，普通版或同时生成两个模式时每个模式最多 3 道。
 
-每个模式一天排一道，从最早下一个北京时间零点起加入当日七题。旧关卡可继续完成，线上新题使用独立的成绩组。只有站主扩题会调用 DeepSeek API。
+人工勾选并点击「发布所选」后，选中的题立即进入当天的新开局。每局仍为七题。发布会保存一份题组，以便进行中的关卡继续使用原题和原成绩组。新版进阶题库 `museum-3` 包含 70 道常识题，旧版题组仍可完成和补传。只有生成草稿会调用 DeepSeek API。
 
 ---
 

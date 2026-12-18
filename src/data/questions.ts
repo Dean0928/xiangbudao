@@ -1,4 +1,5 @@
 import { CLASSIC_EXPANSION } from './expandedPacks.ts';
+import { ACCESSIBLE_MUSEUM_PACKS } from './accessibleMuseum.ts';
 import { MUSEUM_EXPANSION } from './expandedMuseum.ts';
 import { MUSEUM_PACKS } from './museumPacks.ts';
 import { ROTATING_PACKS } from './rotatingPacks.ts';
@@ -723,11 +724,13 @@ const DAY_MS = 86_400_000;
 const KNOWLEDGE_START = '2026-12-17';
 const EXPANSION_START = '2026-12-18';
 const EXPANSION_EPOCH = Date.parse(EXPANSION_START);
+const ACCESSIBLE_MUSEUM_START = '2026-12-18';
 export type GameMode = 'classic' | 'museum';
 export const BANK_VERSION = '5';
 export const KNOWLEDGE_BANK_VERSION = '4';
 export const ROTATION_BANK_VERSION = '3';
 export const MUSEUM_BANK_VERSION = 'museum-2';
+export const ACCESSIBLE_MUSEUM_VERSION = 'museum-3';
 export const FIRST_MUSEUM_BANK_VERSION = 'museum-1';
 export const LEGACY_BANK_VERSION = '2';
 const PUBLISHED_VERSIONS = { classic: 'live-classic', museum: 'live-museum' } as const;
@@ -736,14 +739,14 @@ export function publishedBankVersion(mode: GameMode): string {
   return PUBLISHED_VERSIONS[mode];
 }
 
-export function isPublishedBank(version: unknown): boolean {
-  return version === PUBLISHED_VERSIONS.classic || version === PUBLISHED_VERSIONS.museum;
+export function isPublishedBank(version: unknown): version is string {
+  return typeof version === 'string' && /^live-(?:classic|museum)(?:-[a-f0-9]{32})?$/u.test(version);
 }
 export const QUESTIONS_PER_CHALLENGE = ORIGINAL_PACK.length;
 export const TOTAL_SCORE = QUESTIONS_PER_CHALLENGE * 100;
 const expandedClassicPacks = [...CLASSIC_EXPANSION, ...CHALLENGE_PACKS];
 const expandedMuseumPacks = [...MUSEUM_EXPANSION, ...MUSEUM_PACKS];
-export const QUESTION_BANK = [...expandedClassicPacks.flat(), ...expandedMuseumPacks.flat()];
+export const QUESTION_BANK = [...expandedClassicPacks.flat(), ...expandedMuseumPacks.flat(), ...ACCESSIBLE_MUSEUM_PACKS.flat()];
 
 const [first, second, third, fourth] = CHALLENGE_PACKS;
 // Alternating between disjoint pools prevents overlap across consecutive dates.
@@ -780,9 +783,13 @@ function buildExpandedCalendar(packs: readonly (readonly Question[])[]): readonl
 
 const expandedClassicCalendar = buildExpandedCalendar(expandedClassicPacks);
 const expandedMuseumCalendar = buildExpandedCalendar(expandedMuseumPacks);
+const accessibleMuseumCalendar = buildExpandedCalendar(ACCESSIBLE_MUSEUM_PACKS);
 
 export function defaultBankVersion(dayKey: string, mode: GameMode = 'classic'): string {
-  if (mode === 'museum') return dayKey >= EXPANSION_START ? MUSEUM_BANK_VERSION : FIRST_MUSEUM_BANK_VERSION;
+  if (mode === 'museum') {
+    if (dayKey >= ACCESSIBLE_MUSEUM_START) return ACCESSIBLE_MUSEUM_VERSION;
+    return dayKey >= EXPANSION_START ? MUSEUM_BANK_VERSION : FIRST_MUSEUM_BANK_VERSION;
+  }
   if (dayKey >= EXPANSION_START) return BANK_VERSION;
   if (dayKey >= KNOWLEDGE_START) return KNOWLEDGE_BANK_VERSION;
   return dayKey < ROTATION_START ? LEGACY_BANK_VERSION : ROTATION_BANK_VERSION;
@@ -790,7 +797,8 @@ export function defaultBankVersion(dayKey: string, mode: GameMode = 'classic'): 
 
 export function modeForBank(version: unknown): GameMode {
   return version === FIRST_MUSEUM_BANK_VERSION || version === MUSEUM_BANK_VERSION ||
-    version === PUBLISHED_VERSIONS.museum ? 'museum' : 'classic';
+    version === ACCESSIBLE_MUSEUM_VERSION || (isPublishedBank(version) && version.startsWith(PUBLISHED_VERSIONS.museum))
+    ? 'museum' : 'classic';
 }
 
 export function usesConcepts(version: unknown): boolean {
@@ -807,6 +815,7 @@ export function isBankVersion(version: unknown): version is string {
 }
 
 export function bankWasAvailable(dayKey: string, version: string): boolean {
+  if (version === ACCESSIBLE_MUSEUM_VERSION) return dayKey >= ACCESSIBLE_MUSEUM_START;
   if (version === BANK_VERSION || version === MUSEUM_BANK_VERSION) return dayKey >= EXPANSION_START;
   if (version === KNOWLEDGE_BANK_VERSION) return dayKey >= KNOWLEDGE_START;
   return true;
@@ -816,6 +825,11 @@ export function bankWasAvailable(dayKey: string, version: string): boolean {
 // representations of two keys keeps selection independent of device timezone.
 export function questionsForDay(dayKey: string, version = defaultBankVersion(dayKey)): readonly Question[] {
   if (version === LEGACY_BANK_VERSION) return ORIGINAL_PACK;
+  if (version === ACCESSIBLE_MUSEUM_VERSION) {
+    const offset = (Date.parse(dayKey) - Date.parse(ACCESSIBLE_MUSEUM_START)) / DAY_MS;
+    const length = accessibleMuseumCalendar.length;
+    return accessibleMuseumCalendar[((offset % length) + length) % length];
+  }
   const expanded = version === BANK_VERSION || version === MUSEUM_BANK_VERSION;
   const dayOffset = (Date.parse(dayKey) - (expanded ? EXPANSION_EPOCH : ROTATION_EPOCH)) / DAY_MS;
   const museum = modeForBank(version) === 'museum';

@@ -1,12 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 type Edition = 'classic' | 'museum';
+type Mode = Edition | 'both';
 
 interface QuestionDraft {
-  id: string;
-  firstDay: string;
   mode: Edition;
-  category: string;
   prompt: string;
   helper: string;
   references: string[];
@@ -14,37 +12,74 @@ interface QuestionDraft {
   ambiguousForms: Array<{ form: string; labels: string[] }>;
 }
 
-interface PublishedBatch {
-  status: 'published';
-  source: 'deepseek';
-  model: string;
-  topic: string;
+interface DraftBatch {
+  id: string;
+  status: 'candidate';
   questions: QuestionDraft[];
 }
 
 const EDITION_LABELS: Record<Edition, string> = { classic: '想不到', museum: '万万想不到' };
 const ERRORS: Record<string, string> = {
   unauthorized: '站主密钥无效。',
-  deepseek_not_configured: 'Railway 还未配置 DeepSeek API 密钥。',
-  deepseek_key_invalid: 'DeepSeek API 密钥无效。',
-  deepseek_balance: 'DeepSeek 账户余额不足。',
-  deepseek_rate_limit: '请求过多，请稍后再试。',
-  deepseek_timeout: '生成超时，可以减少题数后再试。',
-  deepseek_invalid_draft: '草稿不完整、重复或格式不符。可改题材或减少题数后再试。',
-  draft_generation_in_progress: '已有一个扩题请求在运行，请等它完成。',
-  invalid_draft_request: '请选择有效的模式与题数，题材限 100 字。',
-  answer_store_unavailable: '题库存储暂时不可用，请稍后再试。',
-  published_question_exists: '生成的题已经在题库里，请再生成一批。',
+  deepseek_not_configured: '尚未配置 DeepSeek 密钥。',
+  deepseek_key_invalid: 'DeepSeek 密钥无效。',
+  deepseek_balance: 'DeepSeek 余额不足。',
+  deepseek_rate_limit: '请求过多，请稍后重试。',
+  deepseek_timeout: '生成超时，请重试。',
+  deepseek_invalid_draft: '生成的草稿未通过校验，请重试。',
+  draft_generation_in_progress: '已有生成请求在运行。',
+  invalid_draft_request: '请检查题数和题材。',
+  answer_store_unavailable: '题库暂时不可用。',
+  published_question_exists: '勾选中有已发布的题，请重新选择。',
+  draft_not_found: '找不到这批草稿。',
+  draft_already_published: '这批草稿已发布。',
 };
 
 export function QuestionDraftPanel({ token }: { token: string }) {
-  const [mode, setMode] = useState<Edition | 'both'>('both');
-  const [count, setCount] = useState(1);
+  const [mode, setMode] = useState<Mode>('museum');
+  const [count, setCount] = useState(7);
   const [topic, setTopic] = useState('');
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'generate' | 'publish'>();
   const [message, setMessage] = useState('');
-  const [batch, setBatch] = useState<PublishedBatch>();
+  const [batch, setBatch] = useState<DraftBatch>();
+  const [checked, setChecked] = useState<number[]>([]);
   const lastRequest = useRef<{ spec: string; id: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/owner/question-review', { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(value => {
+        if (!controller.signal.aborted && value?.draft?.status === 'candidate') {
+          setBatch(current => current ?? value.draft);
+        }
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [token]);
+
+  async function request(path: string, body: object, action: 'generate' | 'publish') {
+    setPending(action);
+    setMessage('');
+    try {
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(action === 'generate' ? 52_000 : 10_000),
+      });
+      const value = await response.json();
+      if (!response.ok) {
+        setMessage(ERRORS[value?.error] ?? '操作失败，请重试。');
+        return null;
+      }
+      return value;
+    } catch {
+      setMessage('连接中断，请重试。');
+      return null;
+    } finally {
+      setPending(undefined);
+    }
+  }
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,90 +88,93 @@ export function QuestionDraftPanel({ token }: { token: string }) {
     const spec = JSON.stringify(input);
     const requestId = lastRequest.current?.spec === spec ? lastRequest.current.id : crypto.randomUUID().replaceAll('-', '');
     lastRequest.current = { spec, id: requestId };
-    setPending(true);
-    setMessage('');
-    try {
-      const response = await fetch('/api/owner/questions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...input, requestId }),
-        signal: AbortSignal.timeout(52_000),
-      });
-      const value = await response.json();
-      if (!response.ok) {
-        setMessage(ERRORS[value?.error] ?? '暂时无法发布，请稍后再试。');
-        return;
-      }
-      if (value?.status !== 'published' || !Array.isArray(value.questions)) {
-        setMessage('发布结果无法读取。重试可查询同一批题的结果。');
-        return;
-      }
+    const value = await request('/api/owner/questions', { ...input, requestId }, 'generate');
+    if (value?.status === 'candidate' && Array.isArray(value.questions)) {
       lastRequest.current = null;
-      setBatch(value as PublishedBatch);
-      setMessage(`已入库 ${value.questions.length} 道，按下方日期上线。`);
-    } catch (error) {
-      setMessage(error instanceof DOMException && error.name === 'TimeoutError'
-        ? '等待发布超时。请点击重试确认这一批的结果。'
-        : '未能确认发布结果，请重试。');
-    } finally {
-      setPending(false);
+      setBatch(value);
+      setChecked([]);
     }
   }
+
+  async function publish() {
+    if (!batch || !checked.length || pending) return;
+    const value = await request('/api/owner/questions/publish', { draftId: batch.id, selected: checked }, 'publish');
+    if (value?.status === 'published' && Array.isArray(value.questions)) {
+      setBatch(undefined);
+      setChecked([]);
+      setMessage(`已上线 ${value.questions.length} 道题。`);
+    }
+  }
+
+  const maximum = mode === 'museum' ? 7 : 3;
 
   return (
     <section className="owner-panel owner-drafts" aria-labelledby="owner-drafts-title">
       <h2 className="display" id="owner-drafts-title">扩题</h2>
       <form onSubmit={generate}>
         <label>
-          扩题模式
-          <select value={mode} onChange={event => setMode(event.target.value as Edition | 'both')}>
-            <option value="both">两个模式</option>
-            <option value="classic">想不到</option>
+          模式
+          <select value={mode} disabled={Boolean(pending)} onChange={event => {
+            const next = event.target.value as Mode;
+            setMode(next);
+            setCount(current => Math.min(current, next === 'museum' ? 7 : 3));
+          }}>
             <option value="museum">万万想不到</option>
+            <option value="classic">想不到</option>
+            <option value="both">两个模式</option>
           </select>
         </label>
         <label>
-          每个模式生成几道
-          <select value={count} onChange={event => setCount(Number(event.target.value))}>
-            <option value="1">1 道</option>
-            <option value="2">2 道</option>
-            <option value="3">3 道</option>
+          {mode === 'both' ? '每个模式的题数' : '题数'}
+          <select value={count} disabled={Boolean(pending)} onChange={event => setCount(Number(event.target.value))}>
+            {Array.from({ length: maximum }, (_, index) => <option key={index} value={index + 1}>{index + 1} 道</option>)}
           </select>
         </label>
         <label>
           题材（选填）
-          <input type="text" value={topic} maxLength={100} placeholder="留空由 DeepSeek 自行选题"
+          <input type="text" value={topic} disabled={Boolean(pending)} maxLength={100}
             onChange={event => setTopic(event.target.value)} />
         </label>
-        <button type="submit" className="btn btn--primary" disabled={pending}>
-          {pending ? '正在生成并发布…' : '生成并发布'}
+        <button type="submit" className="btn btn--primary" disabled={Boolean(pending)}>
+          {pending === 'generate' ? '生成中…' : '生成草稿'}
         </button>
-        <p>新题从最早明天起，每个模式每天加入一道。</p>
-        {message && <p role="status">{message}</p>}
       </form>
 
       {batch && (
         <div className="owner-drafts__results">
-          {batch.questions.map((question) => (
-            <details key={question.id}>
-              <summary>{question.firstDay} · {EDITION_LABELS[question.mode]} · {question.prompt}</summary>
-              <p>{question.helper}</p>
-              <ul>
-                {question.answers.map(answer => (
-                  <li key={answer.label}>
-                    <strong>{answer.label}</strong>{answer.aliases.length ? `（${answer.aliases.join('、')}）` : ''}
-                    <br />{answer.verification}
-                  </li>
-                ))}
-              </ul>
-              <p>待核验线索：{question.references.join('、')}</p>
-              {question.ambiguousForms.length > 0 && (
-                <p>需消歧：{question.ambiguousForms.map(item => `${item.form}（${item.labels.join('、')}）`).join('；')}</p>
-              )}
-            </details>
+          <h3>审核草稿</h3>
+          {batch.questions.map((question, index) => (
+            <div className="owner-draft" key={question.prompt}>
+              <label className="owner-draft__check">
+                <input type="checkbox" disabled={Boolean(pending)} checked={checked.includes(index)}
+                  onChange={event => setChecked(current => event.target.checked
+                    ? [...current, index] : current.filter(item => item !== index))} />
+                <span>{EDITION_LABELS[question.mode]} · {question.prompt}</span>
+              </label>
+              <details>
+                <summary>参考答案</summary>
+                {question.helper && <p>{question.helper}</p>}
+                <ul>
+                  {question.answers.map(answer => (
+                    <li key={answer.label}>
+                      <strong>{answer.label}</strong>{answer.aliases.length ? `（${answer.aliases.join('、')}）` : ''}
+                      <br />{answer.verification}
+                    </li>
+                  ))}
+                </ul>
+                <p>核验线索：{question.references.join('、')}</p>
+                {question.ambiguousForms.length > 0 && (
+                  <p>需消歧：{question.ambiguousForms.map(item => `${item.form}（${item.labels.join('、')}）`).join('；')}</p>
+                )}
+              </details>
+            </div>
           ))}
+          <button type="button" className="btn btn--primary" onClick={publish} disabled={!checked.length || Boolean(pending)}>
+            {pending === 'publish' ? '发布中…' : `发布所选${checked.length ? `（${checked.length}）` : ''}`}
+          </button>
         </div>
       )}
+      {message && <p className="owner-drafts__status" role="status">{message}</p>}
     </section>
   );
 }

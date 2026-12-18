@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { FIRST_MUSEUM_BANK_VERSION, LEGACY_BANK_VERSION, MUSEUM_BANK_VERSION, answerLimitForBank, bankWasAvailable, defaultBankVersion, isBankVersion, isPublishedBank, modeForBank, publishedBankVersion, questionsForDay } from '../src/data/questions.ts';
+import { LEGACY_BANK_VERSION, answerLimitForBank, bankWasAvailable, defaultBankVersion, isBankVersion, isPublishedBank, modeForBank, questionsForDay } from '../src/data/questions.ts';
 import { getShanghaiDate } from '../src/lib/date.ts';
 import { evaluateAnswer } from '../src/lib/scoring.ts';
 
@@ -40,7 +40,7 @@ function questionsForPost(value, published) {
     return null;
   }
 
-  const questions = isPublishedBank(version) ? published.forDay(dayKey, modeForBank(version))?.questions
+  const questions = isPublishedBank(version) ? published.forDay(dayKey, modeForBank(version), version)?.questions
     : questionsForDay(dayKey, version);
   if (!questions) return null;
   const valid = Array.isArray(answers) && answers.length >= 1 && answers.length <= questions.length
@@ -198,14 +198,14 @@ function openStore(path) {
     SELECT r.day_key AS date, a.question_id AS question, a.answer, a.accepted_as, a.score,
            a.timed_out, a.received_at, r.bank_version, a.entity_id, a.resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?, ?)) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version GLOB 'museum-*' OR r.bank_version GLOB 'live-museum*') = (? = 'museum'))
     ORDER BY a.received_at
   `);
   const reviewRows = db.prepare(`
     SELECT r.day_key AS date, a.question_id AS question, a.answer, COUNT(*) AS count, r.bank_version,
            COALESCE(a.resolution, 'unlisted') AS resolution
     FROM rounds r JOIN answers a ON a.round_id = r.id
-    WHERE r.day_key = ? AND (? = '' OR (r.bank_version IN (?, ?, ?)) = (? = 'museum'))
+    WHERE r.day_key = ? AND (? = '' OR (r.bank_version GLOB 'museum-*' OR r.bank_version GLOB 'live-museum*') = (? = 'museum'))
       AND a.timed_out = 0 AND a.accepted_as IS NULL AND a.answer != ''
       AND COALESCE(a.resolution, 'unlisted') IN ('unlisted', 'ambiguous')
     GROUP BY a.question_id, a.answer, r.bank_version, a.resolution
@@ -296,6 +296,8 @@ export function createAnswerApi(env = process.env) {
         '/api/owner/review.csv': 'GET',
         '/api/owner/question-drafts': 'POST',
         '/api/owner/questions': 'POST',
+        '/api/owner/questions/publish': 'POST',
+        '/api/owner/question-review': 'GET',
       }[url.pathname];
       if (!expectedMethod) return json(res, 404, { error: 'not_found' });
       if (req.method !== expectedMethod) {
@@ -321,16 +323,29 @@ export function createAnswerApi(env = process.env) {
         return json(res, 200, challenge ?? { version: defaultBankVersion(dayKey, mode) });
       }
       if (!store) return json(res, 503, { error: 'answer_store_unavailable' });
+      if (url.pathname === '/api/owner/question-review') {
+        return json(res, 200, { draft: published.latestDraft() });
+      }
       if (url.pathname === '/api/owner/questions') {
         const body = await readJson(req);
         if (typeof body?.requestId !== 'string' || !ID.test(body.requestId)) {
           return json(res, 400, { error: 'invalid_draft_request' });
         }
         const spec = JSON.stringify([body.mode, body.count, body.topic ?? '']);
-        const existing = published.receipt(body.requestId, spec);
+        const existing = published.draft(body.requestId, spec);
         if (existing) return json(res, 200, existing);
         const drafts = await generateDrafts(body);
-        return json(res, 200, published.publish(body.requestId, spec, drafts));
+        return json(res, 200, published.saveDraft(body.requestId, spec, drafts));
+      }
+      if (url.pathname === '/api/owner/questions/publish') {
+        const body = await readJson(req);
+        const { draftId, selected } = body ?? {};
+        if (typeof draftId !== 'string' || !ID.test(draftId) || !Array.isArray(selected) ||
+            !selected.length || selected.length > 7 || selected.some(index => !Number.isInteger(index) || index < 0) ||
+            new Set(selected).size !== selected.length) {
+          return json(res, 400, { error: 'invalid_selection' });
+        }
+        return json(res, 200, published.publish(draftId, [...selected].sort((a, b) => a - b)));
       }
 
       if (url.pathname === '/api/round') {
@@ -359,8 +374,7 @@ export function createAnswerApi(env = process.env) {
       if (!['', 'classic', 'museum'].includes(mode)) return json(res, 400, { error: 'invalid_mode' });
       const review = url.pathname === '/api/owner/review.csv';
       const columns = review ? REVIEW_COLUMNS : COLUMNS;
-      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode,
-        FIRST_MUSEUM_BANK_VERSION, MUSEUM_BANK_VERSION, publishedBankVersion('museum'), mode);
+      const rows = (review ? store.reviewRows : store.answerRows).all(dayKey, mode, mode);
       const csv = [columns.join(','), ...rows.map((row) => columns.map((key) => csvField(row[key])).join(','))];
       res.writeHead(200, {
         'Content-Type': 'text/csv; charset=utf-8',

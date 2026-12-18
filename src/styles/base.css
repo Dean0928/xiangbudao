@@ -1002,3 +1002,28 @@ a:focus:not(:focus-visible) {
 .owner-drafts__results p {
   margin-top: 7px;
 }
+
+.owner-drafts__results h3 {
+  margin: 6px 0 0;
+}
+
+.owner-draft {
+  display: grid;
+  gap: 6px;
+}
+
+.owner-panel .owner-draft__check {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-weight: 650;
+}
+
+.owner-panel .owner-draft__check input {
+  flex: none;
+  width: auto;
+}
+
+.owner-panel .owner-drafts__status {
+  margin-top: 14px;
+}

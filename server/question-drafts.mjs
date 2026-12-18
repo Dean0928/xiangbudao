@@ -5,11 +5,10 @@ const ENDPOINT = 'https://api.deepseek.com/chat/completions';
 const DEFAULT_MODEL = 'deepseek-flash';
 const MODES = ['classic', 'museum'];
 const MODE_LABELS = { classic: '想不到', museum: '万万想不到' };
-const MAX_QUESTIONS_PER_MODE = 3;
 const ANSWER_MIN = 6;
 const ANSWER_MAX = 16;
 const ALIAS_MAX = 5;
-const MAX_RESPONSE_TOKENS = 8192;
+const MAX_RESPONSE_TOKENS = 12288;
 const TIMEOUT_MS = 45_000;
 
 export class QuestionDraftError extends Error {
@@ -30,8 +29,9 @@ function readSpec(body) {
   if (!body || typeof body !== 'object') return null;
   const { mode, count, topic = '' } = body;
   const theme = typeof topic === 'string' ? topic.trim() : null;
+  const maximum = mode === 'museum' ? 7 : 3;
   if (!['classic', 'museum', 'both'].includes(mode) ||
-      !Number.isInteger(count) || count < 1 || count > MAX_QUESTIONS_PER_MODE ||
+      !Number.isInteger(count) || count < 1 || count > maximum ||
       theme === null || (theme && !clean(theme, 100))) return null;
   return { modes: mode === 'both' ? MODES : [mode], count, topic: theme };
 }
@@ -68,7 +68,9 @@ function generationMessages(spec, recent, retry) {
       role: 'system',
       content: [
         '你在给一个中文开放式知识竞猜写题目草稿。输出一个 JSON 对象，遵守给定结构和题数。',
-        'classic 用大众能理解的生活、文化或地理题；museum 用科学、人类学、哲学、历史等领域且范围可核对的题。',
+        'classic 用生活、文化或地理题；museum 用科学、民俗、哲学、历史等题材，难度以大众常识、日常观察或中学知识为准。',
+        'museum 每题至少列出三个一般人能立刻想到的常见答案，再补充较少见的答案。题干用日常中文，避开冷门名单、专业术语、精确年份、著作细节。题材太窄时改成相关且更宽的题。',
+        'helper 只写确有必要的答案边界；如果题干能独立说明范围，输出空字符串。答案核验理由每条用一句简短的话。',
         'theme 为 null 表示自由选题。自行选定每题的具体分类，优先挑选现有题目未覆盖的领域；同一模式的多道题尽量跨领域。',
         '每道题只请玩家写一个合法例子。避免主观评价、现编事实、同题改写，以及答案已包含在题干里的问题。',
         `每题列 ${ANSWER_MIN} 至 ${ANSWER_MAX} 个彼此不同的标准答案和零至 ${ALIAS_MAX} 个别名。简称可能指多个实体时，省略该简称。`,
@@ -139,8 +141,8 @@ function parseDraft(content, spec, isPublished) {
     counts.set(item.mode, counts.get(item.mode) + 1);
     const category = clean(item.category, 32);
     const prompt = clean(item.prompt, 140);
-    const helper = clean(item.helper, 160);
-    if (!category || !prompt || !helper || !Array.isArray(item.references) ||
+    const helper = item.helper === '' ? '' : clean(item.helper, 160);
+    if (!category || !prompt || helper === null || !Array.isArray(item.references) ||
         item.references.length < 1 || item.references.length > 5) throw draftError();
     const references = item.references.map(reference => clean(reference, 220));
     const key = promptKey(prompt);

@@ -10,17 +10,14 @@ import { toBlob } from 'html-to-image';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
-  Check,
   Copy,
   Download,
   LinkIcon,
   Share,
-  Star4,
 } from '../components/Icons';
 import { Brand } from '../components/Brand';
 import { Mascot } from '../components/Mascot';
 import { TopBar } from '../components/TopBar';
-import { SCORE_VERSION } from '../data/questions';
 import { dateForDayKey } from '../lib/date';
 import {
   formatDuration,
@@ -122,9 +119,7 @@ export function SharePage() {
     ].join('\n');
   }, [rarest, notThought, summary.total, routes.title, siteUrl]);
 
-  const sharePreviewLine = rarest && notThought
-    ? `今天，有一个答案，${notThought} 的人都没想到。`
-    : '七个答案，一个都没接住。但今天你来了。';
+
 
   useEffect(() => {
     if (phase === 'idle') navigate(routes.home, { replace: true });
@@ -280,18 +275,7 @@ export function SharePage() {
 
       <main className="share-main container">
         <section className="share-copy" aria-labelledby="share-title">
-          <span className="eyebrow share-eyebrow">
-            <span className="dot" />
-            SHARE YOUR BRAIN
-          </span>
-          <h1 className="display share-title" id="share-title">
-            把这份<span className="share-title__accent">小众</span>，
-            <br />
-            甩到群里。
-          </h1>
-          <p className="share-lede">
-            一张不剧透答案的成绩卡片。发到朋友圈、小红书或群里，让朋友也来测测自己的脑回路。
-          </p>
+          <h1 className="display share-title" id="share-title">分享成绩</h1>
 
           <div className="share-actions">
             <button
@@ -324,22 +308,10 @@ export function SharePage() {
             </div>
           </div>
 
-          <div className="share-copyline">
-            <span className="share-copyline__label">分享文案预览</span>
-            <p>{sharePreviewLine}</p>
-          </div>
-
-          <p className="share-privacy">
-            <Check size={15} />
-            卡片只展示总分、占比和用时，不泄露你的具体答案。
-          </p>
         </section>
 
         <section className="share-preview" aria-label="分享卡片预览">
           <div className="share-preview__backdrop" aria-hidden="true" />
-          <span className="sticker share-preview__sticker" aria-hidden="true">
-            <Star4 size={14} /> 不剧透答案
-          </span>
           <div className="share-stage" ref={stageRef}>
             <div className="share-export" ref={exportRef} style={exportStyle}>
               <div className="share-poster">
@@ -435,8 +407,7 @@ export function SharePage() {
                   <div className="poster-footer__left">
                     <Mascot mood={mood} tone="cream" className="poster-footer__mascot" />
                     <div className="poster-footer__copy">
-                      <p className="display">你以为你很小众？</p>
-                      <p className="poster-footer__cta display">来，试试。</p>
+                      <p className="display">{routes.title}</p>
                     </div>
                   </div>
                   <div className="poster-qr">
@@ -449,9 +420,7 @@ export function SharePage() {
                   </div>
                 </div>
 
-                <p className="poster-fineprint">
-                  {SCORE_VERSION} · 非实时统计 · 已隐藏具体答案
-                </p>
+                <p className="poster-fineprint">答案占比为预估</p>
               </div>
             </div>
           </div>
